@@ -2173,6 +2173,7 @@ public class FileLoadOperation {
     }
 
     protected void onFail(boolean thread, final int reason) {
+        uz.paradoks.gram.ParadoksDlLog.fileFailed(this.datacenterId, reason);
         cleanup();
         state = reason == 1 ? stateCanceled : stateFailed;
         if (delegate != null) {
@@ -2590,6 +2591,11 @@ public class FileLoadOperation {
 
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("debug_loading: " + cacheFileFinal.getName() + " time=" + (System.currentTimeMillis() - requestInfo.requestStartTime) + " dcId=" + datacenterId + " cdn=" + isCdn + " conType=" + connectionType + " reqId" + requestInfo.requestToken);
+                }
+                if (error == null) {
+                    uz.paradoks.gram.ParadoksDlLog.ok(datacenterId, System.currentTimeMillis() - requestInfo.requestStartTime, requestInfo.chunkSize, requestInfos.size());
+                } else if (error.code != -2000) {
+                    uz.paradoks.gram.ParadoksDlLog.error(datacenterId, error.code, error.text);
                 }
                 if (requestInfo == priorityRequestInfo) {
                     if (BuildVars.DEBUG_VERSION) {
