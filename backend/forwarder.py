@@ -14,6 +14,7 @@ from telethon.tl.functions.account import UpdateStatusRequest
 
 import config
 import copy_store
+import edit_store
 
 log = logging.getLogger("forwarder")
 
@@ -132,9 +133,24 @@ class UserForwarder:
             # Eski matnni bilmaymiz (server hali ulanmagan payt yozilgan
             # xabar bo'lishi mumkin) yoki ko'rinadigan o'zgarish yo'q.
             return
-        if not self.target_chat_id or event.chat_id == self.target_chat_id:
-            return
         if event.message.action is not None:
+            return
+        try:
+            edit_store.record_edit(
+                self.user_key,
+                chat_id=event.chat_id,
+                msg_id=event.message.id,
+                before=before,
+                after=after,
+            )
+        except Exception:
+            log.exception(
+                "edit_store.record_edit failed for %s (%s/%s)",
+                self.user_key,
+                event.chat_id,
+                event.message.id,
+            )
+        if not self.target_chat_id or event.chat_id == self.target_chat_id:
             return
         try:
             chat = await event.get_chat()

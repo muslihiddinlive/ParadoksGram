@@ -35,6 +35,20 @@ COPIES_FILE = os.environ.get("COPIES_FILE", "copies.json")
 # o'sib ketishining oldini oladi.
 MAX_COPIES_PER_USER = int(os.environ.get("MAX_COPIES_PER_USER", "20000"))
 
+# "Xabar tahrirlari tarixi" saqlanadigan fayl (edit_store.py). Xuddi
+# COPIES_FILE kabi Render bepul diskida vaqtinchalik.
+EDITS_FILE = os.environ.get("EDITS_FILE", "edits.json")
+
+# Bitta xabar uchun saqlanadigan tahrir versiyalarining yuqori chegarasi
+# (eng eskisi tashlab yuboriladi).
+MAX_EDITS_PER_MESSAGE = int(os.environ.get("MAX_EDITS_PER_MESSAGE", "20"))
+
+# Har bir foydalanuvchi uchun "tahrirlangan xabarlar" sonining yuqori
+# chegarasi (eng uzoq vaqt tahrirlanmagani tashlab yuboriladi).
+MAX_EDITED_MESSAGES_PER_USER = int(
+    os.environ.get("MAX_EDITED_MESSAGES_PER_USER", "20000")
+)
+
 # Har necha soniyada "offline" statusni qayta tasdiqlab turish kerak
 STATUS_REFRESH_SECONDS = int(os.environ.get("STATUS_REFRESH_SECONDS", "50"))
 

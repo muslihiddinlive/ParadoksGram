@@ -23,6 +23,7 @@ from aiohttp import web
 
 import config
 import copy_store
+import edit_store
 import qr_login
 import session_store
 from manager import SessionManager
@@ -118,6 +119,7 @@ def build_app(manager: SessionManager) -> web.Application:
         await request.app["manager"].stop_forwarder(user_key)
         session_store.delete_session(user_key)
         copy_store.delete_user(user_key)
+        edit_store.delete_user(user_key)
         return web.json_response({"status": "disconnected"})
 
     async def lookup_copy(request: web.Request) -> web.Response:
@@ -142,6 +144,28 @@ def build_app(manager: SessionManager) -> web.Application:
             {"found": True, "target_chat_id": target_chat_id, "copy_msg_id": copy_msg_id}
         )
 
+    async def lookup_edits(request: web.Request) -> web.Response:
+        # Klient (Android/Windows) bir xabarni ochganda, lokalda tahrir
+        # tarixi topilmasa, shu yerdan so'raydi: "bu (chat_id, msg_id)
+        # tahrirlanganmi, eski/yangi matnlari qanday edi?" - javob
+        # serverdagi 24/7 sessiya ushlab olgan tarixdan keladi, shuning
+        # uchun bu tahrirlash foydalanuvchining qurilmasi o'chiq paytida
+        # sodir bo'lgan bo'lsa ham, va boshqa qurilmadan so'ralsa ham
+        # ishlaydi.
+        user_key = request.match_info["user_key"]
+        try:
+            chat_id = int(request.query["chat_id"])
+            msg_id = int(request.query["msg_id"])
+        except (KeyError, ValueError):
+            return web.json_response(
+                {"status": "error", "message": "chat_id va msg_id (son) kerak"},
+                status=400,
+            )
+        versions = edit_store.get_edits(user_key, chat_id, msg_id)
+        if versions is None:
+            return web.json_response({"found": False})
+        return web.json_response({"found": True, "versions": versions})
+
     app.router.add_get("/", health)
     app.router.add_post("/sessions/register", register_session)
     app.router.add_post("/sessions/qr/start", qr_start)
@@ -151,4 +175,5 @@ def build_app(manager: SessionManager) -> web.Application:
     app.router.add_get("/sessions/{user_key}/status", status)
     app.router.add_post("/sessions/{user_key}/disconnect", disconnect)
     app.router.add_get("/sessions/{user_key}/copy", lookup_copy)
+    app.router.add_get("/sessions/{user_key}/edits", lookup_edits)
     return app
