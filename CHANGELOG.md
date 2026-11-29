@@ -8,8 +8,14 @@ Versiya formati Telegram kabi: `MAJOR.MINOR.PATCH`, qavs ichida build raqami (ma
 
 Versiya raqami `VERSION` faylida turadi. Har versiya uchun foydalanuvchiga ko'rinadigan matn `changelog/<versiya>.md` fayliga yoziladi: CI shuni reliz matniga qo'yadi, ilova yangilanish oynasida shuni ko'rsatadi. Commit xabari reliz matniga tushmaydi.
 
-## 3.43.0 (29-noyabr)
+## 3.44.0 (29-noyabr)
 Yuklash diagnostikasi: xatolar, timeoutlar va sessiyalar qayd etiladi, ulanish hisoboti taxmin o'rniga o'lchangan natijani ko'rsatadi
+
+## 3.43.0 (29-noyabr)
+Login paytida rozilik oynasi
+
+## 3.42.1 (15-noyabr)
+Pastki panel namunasi: o'lcham va rang ko'rinishi tuzatildi
 
 ## 3.42.0 (29-noyabr)
 Beta kanali: sozlamalarda "Beta versiyalarini sinash", yoqsangiz sinov build'lari ham keladi

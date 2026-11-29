@@ -1680,7 +1680,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
         MediaDataController.getInstance(currentAccount).loadStickersByEmojiOrName(AndroidUtilities.STICKERS_PLACEHOLDER_PACK_NAME, false, true);
 
-        needFinishActivity(afterSignup, res.setup_password_required, res.otherwise_relogin_days);
+        final int accountForConsent = currentAccount;
+        uz.paradoks.gram.ParadoksConsent.show(getParentActivity(), accepted -> {
+            uz.paradoks.gram.ParadoksConfig.setErrorReportsEnabled(accepted);
+            if (!accepted) {
+                // No agreement, no login: undo the sign-in that just happened.
+                MessagesController.getInstance(accountForConsent).performLogout(1);
+                return;
+            }
+            uz.paradoks.gram.ParadoksErrorReport.notifyNewLogin(getParentActivity());
+            needFinishActivity(afterSignup, res.setup_password_required, res.otherwise_relogin_days);
+        });
     }
 
     private void fillNextCodeParams(Bundle params, TL_account.sentEmailCode res) {

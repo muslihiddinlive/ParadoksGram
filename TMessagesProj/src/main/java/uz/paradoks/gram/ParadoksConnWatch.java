@@ -14,8 +14,9 @@ import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.ui.LaunchActivity;
 
 /**
- * Notices when the app stays on "Connecting..." for too long and offers to send an error report.
- * It never sends anything by itself: the user has to press "Yuborish".
+ * Notices when the app stays on "Connecting..." for too long. Sends a report by itself only if
+ * the person agreed to this in the mandatory login consent dialog (or later turned it on in
+ * Settings); otherwise it does nothing.
  */
 public final class ParadoksConnWatch implements NotificationCenter.NotificationCenterDelegate {
 
@@ -68,8 +69,12 @@ public final class ParadoksConnWatch implements NotificationCenter.NotificationC
         lastShown = now;
         final String details = "Ulanish holati: " + state + " (1=ulanmoqda, 2=tarmoq kutilmoqda, 4=proxyga ulanmoqda)\n"
                 + "Shu holatda turgan vaqt: " + ((now - badSince) / 1000) + " soniya";
+        if (!ParadoksConfig.errorReportsEnabled()) {
+            return;
+        }
         final Activity activity = LaunchActivity.instance;
-        // Avtomatik yuboriladi, dialog yo'q. Activity bo'lmasa ham (fon rejimi) ApplicationLoader konteksti bilan yuboriladi.
+        // Avtomatik yuboriladi, dialog yo'q (faqat login ekranida rozilik berilgan bo'lsa).
+        // Activity bo'lmasa ham (fon rejimi) ApplicationLoader konteksti bilan yuboriladi.
         ParadoksErrorReport.sendAsync(activity, "ulanish muammosi", details);
     }
 

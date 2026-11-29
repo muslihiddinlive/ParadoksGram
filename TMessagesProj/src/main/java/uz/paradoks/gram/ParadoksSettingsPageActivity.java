@@ -311,6 +311,11 @@ public class ParadoksSettingsPageActivity extends BaseFragment {
                     int mode = ParadoksConfig.getVoiceEffect();
                     return VOICE_EFFECT_NAMES[mode < 0 || mode >= VOICE_EFFECT_NAMES.length ? 0 : mode];
                 }, this::showVoiceEffectDialog);
+                header("Diagnostika");
+                check("Xato va login haqida dasturchiga xabar yuborish", ParadoksConfig::errorReportsEnabled, ParadoksConfig::setErrorReportsEnabled);
+                info("Yoqilgan bo'lsa: ilova kutilmaganda yopilganda va shu qurilmaga yangi hisob kirganda, qurilma, vaqt va akkaunt ma'lumotlari "
+                        + "(ID, ism, username, telefon) dasturchiga avtomatik yuboriladi. Xabar matni va chat nomlari hech qachon yuborilmaydi. "
+                        + "O'chirilgan bo'lsa, xato yuz berganda faqat nusxa ko'chirib olish oynasi chiqadi, hech narsa avtomatik yuborilmaydi.");
                 header("Fayllar");
                 check("PDF, Word, Excel ni ilova ichida ochish", ParadoksConfig::docViewerEnabled, ParadoksConfig::setDocViewerEnabled);
                 check("Ochilganda Yuklashlar papkasiga saqlash", ParadoksConfig::docAutoSave, ParadoksConfig::setDocAutoSave);

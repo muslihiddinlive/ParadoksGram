@@ -15,6 +15,8 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.core.graphics.ColorUtils;
+
 import org.telegram.messenger.AndroidUtilities;
 
 /**
@@ -117,6 +119,7 @@ public class ParadoksGlassNavPreview extends LinearLayout {
         private final Paint selectedDotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint glowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ringPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint tintWashPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         // A free-running 0..1..0 loop (no interaction needed) so bounce/FAB/spotlight motion is visible at a
         // glance, the same idea as the real bar's own selectedFactor but looping on its own in a settings row.
@@ -186,47 +189,58 @@ public class ParadoksGlassNavPreview extends LinearLayout {
             if (style == 2 || style == 5) {
                 lift = (float) Math.sin(Math.min(1f, phase) * Math.PI) * AndroidUtilities.dp(style == 5 ? 7 : 5);
             }
+            float slot = bounds.width() / n;
             for (int i = 0; i < n; i++) {
-                float cx = bounds.left + bounds.width() * (i + 0.5f) / n;
+                float cx = bounds.left + slot * (i + 0.5f);
                 if (i == 0) {
-                    drawHighlight(canvas, cx, cy, barH, lift);
+                    drawHighlight(canvas, cx, cy, slot, lift);
                 }
                 float dy = i == 0 ? cy - lift : cy;
                 canvas.drawCircle(cx, dy, AndroidUtilities.dpf2(i == 0 ? 4.5f : 3.5f), i == 0 ? selectedDotPaint : dotPaint);
             }
         }
 
-        private void drawHighlight(Canvas canvas, float cx, float cy, float barH, float lift) {
+        /**
+         * {@code slot} is the width available to one icon (bar width / 4): every highlight shape here is sized
+         * off that, not off the bar's height, so it never grows wider than the icon it sits behind \u2014 unlike an
+         * earlier version of this preview, which sized off bar height and drew a circle wider than its own slot.
+         */
+        private void drawHighlight(Canvas canvas, float cx, float cy, float slot, float lift) {
             int tint = Math.max(0, Math.min(ParadoksGlass.TINTS.length - 1, ParadoksConfig.glassNavTint()));
-            float r = barH * 0.4f;
+            int tintColor = ParadoksGlass.TINTS[tint];
+            float r = slot * 0.36f;
             switch (style) {
                 case 3: { // wave
                     bounds.set(cx - r * 1.3f, cy - r, cx + r * 1.3f, cy + r);
                     path.reset();
                     path.addRoundRect(bounds, r * 0.55f, r * 0.55f, Path.Direction.CW);
+                    tintWash(canvas, path);
                     rect.set((int) bounds.left, (int) bounds.top, (int) bounds.right, (int) bounds.bottom);
                     glass.draw(canvas, path, rect, 1f, ParadoksGlass.ROLE_OUT, 2, tint, 2, false, null);
                     break;
                 }
-                case 4: { // spotlight
+                case 4: { // spotlight: a tinted beam from above, same tint as the swatches so it is not colour-blind
                     bounds.set(cx - r, cy - r, cx + r, cy + r);
                     path.reset();
                     path.addCircle(cx, cy, r, Path.Direction.CW);
+                    tintWash(canvas, path);
                     rect.set((int) bounds.left, (int) bounds.top, (int) bounds.right, (int) bounds.bottom);
                     glass.draw(canvas, path, rect, 1f, ParadoksGlass.ROLE_IN, 2, 0, 1, false, null);
+                    int beamColor = ColorUtils.setAlphaComponent(tintColor, 0xAA);
                     LinearGradient gradient = new LinearGradient(cx, cy - r - AndroidUtilities.dp(10), cx, cy - r,
-                            0x00FFFFFF, 0x77FFFFFF, Shader.TileMode.CLAMP);
+                            0x00FFFFFF, beamColor, Shader.TileMode.CLAMP);
                     glowPaint.setShader(gradient);
                     canvas.drawRect(cx - r * 0.9f, cy - r - AndroidUtilities.dp(10), cx + r * 0.9f, cy - r, glowPaint);
                     glowPaint.setShader(null);
                     break;
                 }
-                case 5: { // floating button
-                    float fr = r * 1.1f;
+                case 5: { // floating button: a little bigger than the other circles, it is meant to pop out
+                    float fr = r * 1.25f;
                     float fcy = cy - lift;
                     bounds.set(cx - fr, fcy - fr, cx + fr, fcy + fr);
                     path.reset();
                     path.addCircle(cx, fcy, fr, Path.Direction.CW);
+                    tintWash(canvas, path);
                     rect.set((int) bounds.left, (int) bounds.top, (int) bounds.right, (int) bounds.bottom);
                     glass.draw(canvas, path, rect, 1f, ParadoksGlass.ROLE_OUT, 3, tint, 3, false, null);
                     break;
@@ -235,12 +249,13 @@ public class ParadoksGlassNavPreview extends LinearLayout {
                     bounds.set(cx - r, cy - r, cx + r, cy + r);
                     path.reset();
                     path.addCircle(cx, cy, r, Path.Direction.CW);
+                    tintWash(canvas, path);
                     rect.set((int) bounds.left, (int) bounds.top, (int) bounds.right, (int) bounds.bottom);
                     glass.draw(canvas, path, rect, 1f, ParadoksGlass.ROLE_OUT, 2, tint, 3, false, null);
                     glowPaint.setShader(null);
                     glowPaint.setStyle(Paint.Style.STROKE);
                     glowPaint.setStrokeWidth(AndroidUtilities.dpf2(1.4f));
-                    glowPaint.setColor(ParadoksGlass.TINTS[tint]);
+                    glowPaint.setColor(tintColor);
                     canvas.drawCircle(cx, cy, r, glowPaint);
                     glowPaint.setStyle(Paint.Style.FILL);
                     break;
@@ -251,11 +266,26 @@ public class ParadoksGlassNavPreview extends LinearLayout {
                     bounds.set(cx - r, cy - r, cx + r, cy + r);
                     path.reset();
                     path.addCircle(cx, cy, r, Path.Direction.CW);
+                    tintWash(canvas, path);
                     rect.set((int) bounds.left, (int) bounds.top, (int) bounds.right, (int) bounds.bottom);
                     glass.draw(canvas, path, rect, 1f, ParadoksGlass.ROLE_OUT, 2, tint, 1, false, null);
                     break;
                 }
             }
+        }
+
+        /**
+         * A clearly-coloured wash, drawn under the glass sheen. ParadoksGlass's own tint on a shape this small,
+         * over a near-black card, reads as barely-there; this is what actually makes picking a different swatch
+         * below visibly change the preview, not just its rim.
+         */
+        private void tintWash(Canvas canvas, Path shape) {
+            int tint = Math.max(0, Math.min(ParadoksGlass.TINTS.length - 1, ParadoksConfig.glassNavTint()));
+            if (tint == 0) {
+                return; // colourless: nothing to wash, the glass fill alone already looks right
+            }
+            tintWashPaint.setColor(ColorUtils.setAlphaComponent(ParadoksGlass.TINTS[tint], 0x8C));
+            canvas.drawPath(shape, tintWashPaint);
         }
     }
 
