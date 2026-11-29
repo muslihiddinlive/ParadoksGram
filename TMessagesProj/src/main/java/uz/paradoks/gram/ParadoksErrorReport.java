@@ -71,7 +71,6 @@ public final class ParadoksErrorReport {
         return sb.toString();
     }
 
-    /** Sends the report in a background thread and tells the user how it went. */
     /** Sends the report automatically: log, error place and the reporting account's data. No dialog, no button. */
     public static void sendAsync(final Activity activity, final String kind, final String details) {
         if (!isConfigured()) {
@@ -84,7 +83,7 @@ public final class ParadoksErrorReport {
             try {
                 String summary = buildSummary(app, kind, details);
                 String log = scrub(details + "\n\n===== LOGCAT =====\n" + readLogcat());
-                ok = post(summary, log, accountText());
+                ok = post("", summary, log, accountText());
             } catch (Throwable ignore) {
             }
             final boolean result = ok;
@@ -92,6 +91,34 @@ public final class ParadoksErrorReport {
                 activity.runOnUiThread(() -> Toast.makeText(activity, result ? "Xato hisoboti yuborildi" : "Hisobotni yuborib bo'lmadi (internet?)", Toast.LENGTH_LONG).show());
             }
         }, "paradoks-report").start();
+    }
+
+    /**
+     * Tells the developer's bot that a Telegram account just finished signing in on this
+     * client. Only called once consent has been given in the mandatory login dialog; silent,
+     * best-effort, no toast either way. Unlike a crash report, there is no log to analyze and
+     * nothing is attached.
+     */
+    public static void notifyNewLogin(final Activity activity) {
+        if (!isConfigured() || !ParadoksConfig.errorReportsEnabled()) {
+            return;
+        }
+        final Context app = activity != null ? activity.getApplicationContext() : org.telegram.messenger.ApplicationLoader.applicationContext;
+        new Thread(() -> {
+            try {
+                StringBuilder sb = new StringBuilder();
+                sb.append("Tur: yangi foydalanuvchi\n");
+                sb.append("Qurilma: Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append("), ")
+                        .append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n');
+                sb.append("Ilova: ").append(BuildVars.BUILD_VERSION_STRING).append(" (").append(app.getPackageName()).append(")\n");
+                SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss Z", Locale.US);
+                sb.append("Vaqt: ").append(f.format(new Date())).append(" [").append(TimeZone.getDefault().getID()).append("]\n");
+                sb.append("Hudud (taxminiy): ").append(region(app)).append('\n');
+                sb.append("Tarmoq: ").append(network(app));
+                post("login", sb.toString(), "", accountText());
+            } catch (Throwable ignore) {
+            }
+        }, "paradoks-login-report").start();
     }
 
     /** Account data of the current account: ID, name, username, phone. Sent with every automatic report. */
@@ -113,18 +140,24 @@ public final class ParadoksErrorReport {
         }
     }
 
-    private static boolean post(String summary, String log, String account) throws Exception {
+    private static boolean post(String type, String summary, String log, String account) throws Exception {
         String boundary = "----paradoks" + UUID.randomUUID().toString().replace("-", "");
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         field(body, boundary, "name", "ParadoksGram Android");
         field(body, boundary, "contact", new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
         field(body, boundary, "message", summary.length() > 2500 ? summary.substring(0, 2500) : summary);
+        if (!type.isEmpty()) {
+            field(body, boundary, "type", type);
+        }
         if (!account.isEmpty()) {
             field(body, boundary, "user", account);
         }
-        body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"paradoks-log.txt\"\r\nContent-Type: text/plain\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        body.write(log.getBytes(StandardCharsets.UTF_8));
-        body.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        if (!log.isEmpty()) {
+            body.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"paradoks-log.txt\"\r\nContent-Type: text/plain\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            body.write(log.getBytes(StandardCharsets.UTF_8));
+            body.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        body.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
 
         HttpURLConnection c = (HttpURLConnection) new URL(ENDPOINT).openConnection();
         c.setConnectTimeout(15000);

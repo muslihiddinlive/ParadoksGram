@@ -79,7 +79,12 @@ public final class ParadoksCrash {
                     })
                     .setNegativeButton("Yopish", null)
                     .show();
-            ParadoksErrorReport.sendAsync(activity, "xato (crash)", finalText); // avtomatik yuboriladi, dialog faqat ko'rsatish uchun
+            // Only auto-sent if the person agreed in the login consent dialog (or later turned
+            // it on in Settings); the dialog above is always shown either way so they can still
+            // copy and send it themselves.
+            if (ParadoksConfig.errorReportsEnabled()) {
+                ParadoksErrorReport.sendAsync(activity, "xato (crash)", finalText);
+            }
         } catch (Throwable ignore) {
         }
     }

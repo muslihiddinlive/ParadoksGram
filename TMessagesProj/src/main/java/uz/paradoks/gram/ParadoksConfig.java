@@ -72,6 +72,19 @@ public final class ParadoksConfig {
         prefs().edit().putBoolean("deleted_db_extra_consent", value).apply();
     }
 
+    /**
+     * User agreed (in the mandatory login consent dialog) to send crash reports and new-login
+     * notices (device, time, account ID/name/username/phone) to the developer. False until the
+     * person explicitly accepts; changeable afterwards from Settings.
+     */
+    public static boolean errorReportsEnabled() {
+        return prefs().getBoolean("error_reports", false);
+    }
+
+    public static void setErrorReportsEnabled(boolean value) {
+        prefs().edit().putBoolean("error_reports", value).apply();
+    }
+
     /** Local notification "X deleted a message". */
     public static boolean notifyDeleted() {
         return prefs().getBoolean("notify_deleted", false);
