@@ -46,6 +46,7 @@ public class ParadoksSettingsActivity extends BaseFragment {
     private static final int ID_LOOK = 10;
     private static final int ID_CLONES = 11;
     private static final int ID_DOWNLOADS = 12;
+    private static final int ID_BETA = 13;
 
     private static final class Row {
         int type;
@@ -87,6 +88,7 @@ public class ParadoksSettingsActivity extends BaseFragment {
     private void buildRows() {
         rows.clear();
         cell(ID_UPDATE, "ParadoksGram yangilanishi", R.drawable.msg_download);
+        cell(ID_BETA, "Beta versiyalarini sinash", R.drawable.msg_download);
         simple(T_SHADOW, null);
         simple(T_HEADER, "Tezkor kirish");
         cell(ID_RADAR, "O'chirilganlar radari", R.drawable.msg_delete);
@@ -128,6 +130,8 @@ public class ParadoksSettingsActivity extends BaseFragment {
         switch (id) {
             case ID_UPDATE:
                 return ParadoksUpdater.statusText();
+            case ID_BETA:
+                return ParadoksConfig.betaChannel() ? "Yoniq" : "O'chiq";
             case ID_GHOST:
                 return ParadoksGhost.anyOn() ? "Yoniq" : "O'chiq";
             case ID_DELETED:
@@ -180,6 +184,11 @@ public class ParadoksSettingsActivity extends BaseFragment {
                     } else {
                         ParadoksUpdater.showDialog(getParentActivity());
                     }
+                    break;
+                case ID_BETA:
+                    ParadoksConfig.setBetaChannel(!ParadoksConfig.betaChannel());
+                    adapter.notifyDataSetChanged();
+                    ParadoksUpdater.userCheck(getParentActivity());
                     break;
                 case ID_RADAR:
                     presentFragment(new ParadoksDeletedActivity());

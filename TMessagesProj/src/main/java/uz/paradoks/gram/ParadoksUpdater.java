@@ -268,11 +268,27 @@ public final class ParadoksUpdater {
         return best;
     }
 
+    /**
+     * Build number of a release tag: "build-N" always; "betaN" (no dash, so older apps skip it) only on the beta
+     * channel. -1 when the tag is not usable.
+     */
+    private static int buildOfTag(String tag, boolean beta) {
+        try {
+            if (beta && tag.startsWith("beta")) {
+                return Integer.parseInt(tag.substring(4));
+            }
+            return Integer.parseInt(tag.substring(tag.lastIndexOf('-') + 1));
+        } catch (NumberFormatException e) {
+            return -1;
+        }
+    }
+
     public static void check(Runnable done) {
         if (checking || state == DOWNLOADING) {
             return;
         }
         checking = true;
+        final boolean beta = ParadoksConfig.betaChannel();
         Utilities.globalQueue.postRunnable(() -> {
             String failure = null;
             try {
@@ -282,7 +298,7 @@ public final class ParadoksUpdater {
                 String body = "";
                 String version = "";
                 boolean viaSite = false;
-                if (!SITE_URL.isEmpty()) {
+                if (!SITE_URL.isEmpty() && !beta) {
                   try {
                     // the official site's gateway (hides the release repository from users)
                     HttpURLConnection connection = (HttpURLConnection) new URL(SITE_URL + "/app/latest").openConnection();
@@ -325,10 +341,8 @@ public final class ParadoksUpdater {
                             continue;
                         }
                         String candidateTag = candidate.optString("tag_name", "");
-                        int candidateBuild;
-                        try {
-                            candidateBuild = Integer.parseInt(candidateTag.substring(candidateTag.lastIndexOf('-') + 1));
-                        } catch (NumberFormatException e) {
+                        int candidateBuild = buildOfTag(candidateTag, beta);
+                        if (candidateBuild < 0) {
                             continue;
                         }
                         JSONArray candidateAssets = candidate.optJSONArray("assets");

@@ -12,6 +12,15 @@ public final class ParadoksConfig {
         return ApplicationLoader.applicationContext.getSharedPreferences("paradoks", Context.MODE_PRIVATE);
     }
 
+    /** Beta channel: also take test builds (tag "betaN") that CI publishes from the diagnostics branch. Off by default. */
+    public static boolean betaChannel() {
+        return prefs().getBoolean("beta_channel", false);
+    }
+
+    public static void setBetaChannel(boolean value) {
+        prefs().edit().putBoolean("beta_channel", value).apply();
+    }
+
     public static boolean showId() {
         return prefs().getBoolean("show_id", true);
     }

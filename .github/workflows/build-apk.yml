@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [ main ]
+    branches: [ main, diagnostics ]
   # GitHub deletes caches unused for 7 days; a cold NDK build takes ~60 min, a warm one ~8.
   # This tiny run only touches the caches so they never expire.
   schedule:
@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: build-apk
+  group: build-apk-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -200,11 +200,15 @@ jobs:
           path: ${{ steps.find_apk.outputs.apk_path }}
           retention-days: 14
 
+      # main builds are stable ("build-N"). Any other branch (diagnostics) is a beta: tag "betaN" (no dash, so the
+      # updater of older apps ignores it) and it is not copied to the public releases repo below. The app only
+      # looks for "betaN" when the user turned on the beta channel in the settings.
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: "ParadoksGram ${{ steps.ver.outputs.version }} (build ${{ github.run_number }})"
+          tag_name: ${{ github.ref_name == 'main' && format('build-{0}', github.run_number) || format('beta{0}', github.run_number) }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ github.ref_name == 'main' && format('ParadoksGram {0} (build {1})', steps.ver.outputs.version, github.run_number) || format('ParadoksGram {0} beta (build {1})', steps.ver.outputs.version, github.run_number) }}
           body_path: release-notes.md
           files: ${{ steps.find_apk.outputs.apk_path }}
           generate_release_notes: false
@@ -213,7 +217,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish release to the public ParadoksGram-releases repo
-        if: ${{ env.RELEASES_TOKEN != '' && !inputs.fast }}
+        if: ${{ env.RELEASES_TOKEN != '' && !inputs.fast && github.ref_name == 'main' }}
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
