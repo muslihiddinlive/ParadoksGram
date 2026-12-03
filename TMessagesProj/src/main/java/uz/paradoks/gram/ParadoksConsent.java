@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -38,11 +39,19 @@ public final class ParadoksConsent {
         layout.setPadding(padH, padV, padH, 0);
 
         TextView message = new TextView(activity);
-        message.setText("Ushbu hisobga shu qurilmada kirilganda, shuningdek ilova kutilmaganda"
-                + " yopilganda, quyidagilar dasturchiga avtomatik yuboriladi: qurilma, vaqt va"
-                + " akkaunt ma'lumotlari (ID, ism, username, telefon). Xabar matni va chat"
-                + " nomlari hech qachon yuborilmaydi. Buni keyin Sozlamalar bo'limida istalgan"
-                + " vaqtda o'chirib qo'yish mumkin.");
+        message.setText("ParadoksGram'ni tez va barqaror qilish uchun xato va ulanish muammolarini"
+                + " aniq ko'rishimiz kerak.\n\n"
+                + "Nima yuboriladi: shu qurilmada yangi hisobga kirilganda, ilova kutilmaganda"
+                + " yopilganda yoki ulanish/yuklashda muammo chiqqanda dasturchiga qurilma, vaqt va"
+                + " akkaunt ma'lumotlari (ID, ism, username, telefon) avtomatik yuboriladi."
+                + " Yangi kirish haqida dasturchiga xabar ham boradi.\n\n"
+                + "Nima hech qachon yuborilmaydi: xabar matnlari va chat nomlari.\n\n"
+                + "Sizga foydasi: hisobotda muammoning aniq sababi ko'rinadi (masalan, fayl nega sekin"
+                + " yuklangani), shuning uchun xatolar taxmin bilan emas, aniq topilib, keyingi"
+                + " yangilanishlarda tezroq tuzatiladi. Ruxsat bermasangiz, sizning qurilmangizdagi"
+                + " muammolar bizga ko'rinmaydi va ularni tuzatish qiyinlashadi.\n\n"
+                + "Buni istalgan vaqtda Sozlamalar > Qo'shimcha > Diagnostika bo'limida o'chirib"
+                + " qo'yishingiz mumkin.");
         message.setTextSize(15);
         layout.addView(message);
 
@@ -57,7 +66,9 @@ public final class ParadoksConsent {
 
         AlertDialog.Builder builder = new AlertDialog.Builder(activity);
         builder.setTitle("ParadoksGram: ma'lumotlarni yuborish");
-        builder.setView(layout);
+        ScrollView scroll = new ScrollView(activity);
+        scroll.addView(layout);
+        builder.setView(scroll);
         // No tap-outside, no back-button dismiss: the only way out is one of the two buttons.
         builder.setCancelable(false);
         builder.setPositiveButton("Davom etish", null); // overridden below so an unchecked tap doesn't close the dialog
