@@ -110,7 +110,8 @@ public class ParadoksDownloadBalancer {
             return;
         }
         if (duration >= BAD_REQUEST_DURATION_MS) {
-            sessionTimedOut(dc);
+            uz.paradoks.gram.ParadoksDlLog.sessionTimeout(dcId, dc.sessions.size());
+            sessionTimedOut(dc, dcId);
             return;
         }
         if (amountAtStart == data.maxWaited && data.maxWaited < MAX_WAITED) {
@@ -137,12 +138,13 @@ public class ParadoksDownloadBalancer {
             return;
         }
         dc.sessions.add(new Session());
+        uz.paradoks.gram.ParadoksDlLog.sessionAdded(dcId, dc.sessions.size());
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("download balancer: dc " + dcId + " sessions -> " + dc.sessions.size());
         }
     }
 
-    private static void sessionTimedOut(Dc dc) {
+    private static void sessionTimedOut(Dc dc, int dcId) {
         for (int a = 0; a < dc.sessions.size(); a++) {
             dc.sessions.get(a).successes = 0;
         }
@@ -159,6 +161,7 @@ public class ParadoksDownloadBalancer {
         }
         dc.sessions.remove(index);
         dc.lastRemove = SystemClock.elapsedRealtime();
+        uz.paradoks.gram.ParadoksDlLog.sessionRemoved(dcId, dc.sessions.size());
         if (BuildVars.LOGS_ENABLED) {
             FileLog.d("download balancer: session removed, now " + dc.sessions.size());
         }

@@ -64,7 +64,7 @@ public final class ParadoksErrorReport {
         sb.append("Qayerda: ").append(where(details)).append('\n');
         sb.append("Hudud (taxminiy): ").append(region(context)).append('\n');
         sb.append("Tarmoq: ").append(network(context)).append('\n');
-        sb.append("\nTaxminiy sabablar:\n");
+        sb.append("\nAniqlangan holat:\n");
         for (String cause : guessCauses(context, kind, details)) {
             sb.append("- ").append(cause).append('\n');
         }
@@ -82,7 +82,7 @@ public final class ParadoksErrorReport {
             boolean ok = false;
             try {
                 String summary = buildSummary(app, kind, details);
-                String log = scrub(details + "\n\n===== LOGCAT =====\n" + readLogcat());
+                String log = scrub(details + "\n\n===== YUKLASH HODISALARI =====\n" + ParadoksDlLog.tail() + "\n\n===== LOGCAT =====\n" + readLogcat());
                 ok = post("", summary, log, accountText());
             } catch (Throwable ignore) {
             }
@@ -141,6 +141,7 @@ public final class ParadoksErrorReport {
     }
 
     private static boolean post(String type, String summary, String log, String account) throws Exception {
+        summary = scrub(summary);
         String boundary = "----paradoks" + UUID.randomUUID().toString().replace("-", "");
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         field(body, boundary, "name", "ParadoksGram Android");
@@ -255,9 +256,7 @@ public final class ParadoksErrorReport {
         if (net.contains("proxy yoqilgan")) out.add("Eski yoki ishlamaydigan proxy sozlangan bo'lishi mumkin");
         if (net.contains("batareya tejash")) out.add("Batareya tejash rejimi ilovani fonda cheklayapti");
         if (kind.contains("ulanish")) {
-            out.add("Provayder Telegram IP manzillarini sekinlatgan yoki bloklagan bo'lishi mumkin (boshqa tarmoq bilan sinab ko'ring)");
-            out.add("Telegram serverlarida vaqtincha nosozlik bo'lishi mumkin (rasmiy Telegram ham ulanmasa, shu)");
-            out.add("Juda ko'p parallel ulanish: server vaqtincha cheklagan bo'lishi mumkin (yuklash sozlamalarini kamaytirib ko'ring)");
+            out.add(ParadoksDlLog.verdict(600));
         }
         if (d.contains("OutOfMemoryError")) out.add("Xotira yetmadi: parallel yuklash yoki katta fayl");
         if (d.contains("UnsatisfiedLinkError")) out.add("Native kutubxona yuklanmadi (qurilma arxitekturasi yoki buzilgan o'rnatish)");
@@ -287,9 +286,15 @@ public final class ParadoksErrorReport {
         return sb.toString();
     }
 
-    /** Removes bot tokens and long digit strings (phone numbers, ids) from the log. */
-    private static String scrub(String text) {
-        return text.replaceAll("\\d{6,}:[A-Za-z0-9_-]{30,}", "<token>").replaceAll("\\+?\\d{9,15}", "<son>");
+    /**
+     * Removes bot tokens, file paths (they can reveal folder and file names) and long digit strings (phone
+     * numbers, ids) from text that is about to be sent.
+     */
+    static String scrub(String text) {
+        return text
+                .replaceAll("\\d{6,}:[A-Za-z0-9_-]{30,}", "<token>")
+                .replaceAll("(?<![\\w.:/])(?:/[\\w.~@+-]+){2,}", "<yo'l>")
+                .replaceAll("\\+?\\d{9,15}", "<son>");
     }
 
     private ParadoksErrorReport() {
