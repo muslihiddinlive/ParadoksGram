@@ -20,8 +20,16 @@ _fernet = Fernet(config.ENCRYPT_KEY.encode())
 def _load_raw() -> dict:
     if not os.path.exists(config.SESSIONS_FILE):
         return {}
-    with open(config.SESSIONS_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(config.SESSIONS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (json.JSONDecodeError, OSError):
+        # BUG FIX: boshqa ikkita fayl (copy_store.py, edit_store.py) buni
+        # allaqachon ushlaydi. Bu yerda ushlanmasa, sessions.json biroz
+        # buzilib/kesilib qolishi butun backend'ni ishga tushishidan oldin
+        # (manager.restore_all() orqali) yiqitib qo'yar edi - hamma
+        # foydalanuvchi uchun server umuman ko'tarilmay qolardi.
+        return {}
 
 
 def _save_raw(data: dict) -> None:
