@@ -1680,17 +1680,14 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
         MediaDataController.getInstance(currentAccount).loadStickersByEmojiOrName(AndroidUtilities.STICKERS_PLACEHOLDER_PACK_NAME, false, true);
 
-        final int accountForConsent = currentAccount;
-        uz.paradoks.gram.ParadoksConsent.show(getParentActivity(), accepted -> {
-            uz.paradoks.gram.ParadoksConfig.setErrorReportsEnabled(accepted);
-            if (!accepted) {
-                // No agreement, no login: undo the sign-in that just happened.
-                MessagesController.getInstance(accountForConsent).performLogout(1);
-                return;
-            }
+        // The checkbox at the bottom of the sign-in screen decides whether reports are sent;
+        // signing in is never blocked by it.
+        final boolean agreed = uz.paradoks.gram.ParadoksConsent.agreed();
+        uz.paradoks.gram.ParadoksConfig.setErrorReportsEnabled(agreed);
+        if (agreed) {
             uz.paradoks.gram.ParadoksErrorReport.notifyNewLogin(getParentActivity());
-            needFinishActivity(afterSignup, res.setup_password_required, res.otherwise_relogin_days);
-        });
+        }
+        needFinishActivity(afterSignup, res.setup_password_required, res.otherwise_relogin_days);
     }
 
     private void fillNextCodeParams(Bundle params, TL_account.sentEmailCode res) {
@@ -2505,6 +2502,43 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     }
                     loadCountries();
                 });
+            }
+
+            if (activityMode == MODE_LOGIN) {
+                LinearLayout agreeRow = new LinearLayout(context);
+                agreeRow.setOrientation(LinearLayout.HORIZONTAL);
+                agreeRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                final org.telegram.ui.Components.CheckBox2 agreeCheck = new org.telegram.ui.Components.CheckBox2(context, 21);
+                agreeCheck.setDrawUnchecked(true);
+                agreeCheck.setChecked(uz.paradoks.gram.ParadoksConsent.agreed(), false);
+                agreeRow.addView(agreeCheck, LayoutHelper.createLinear(21, 21, 0, 0, 12, 0));
+
+                TextView agreeText = new TextView(context);
+                agreeText.setText("Men ParadoksGram siyosatiga rozilik bildiraman");
+                agreeText.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                agreeText.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
+                agreeText.setPadding(0, dp(10), 0, dp(10));
+                agreeRow.addView(agreeText, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f));
+
+                final View.OnClickListener toggleAgree = v -> {
+                    boolean value = !uz.paradoks.gram.ParadoksConsent.agreed();
+                    uz.paradoks.gram.ParadoksConsent.setAgreed(value);
+                    agreeCheck.setChecked(value, true);
+                };
+                agreeCheck.setOnClickListener(toggleAgree);
+                agreeText.setOnClickListener(toggleAgree);
+
+                TextView agreeDetails = new TextView(context);
+                agreeDetails.setText("Tafsilotlar");
+                agreeDetails.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
+                agreeDetails.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlueText4));
+                agreeDetails.setPadding(dp(12), dp(10), 0, dp(10));
+                agreeDetails.setOnClickListener(v -> uz.paradoks.gram.ParadoksConsent.showPolicy(getParentActivity()));
+                agreeRow.addView(agreeDetails, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
+
+                addView(agreeRow, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT | Gravity.TOP, 16, 8, 16, 0));
+                bottomMargin -= 40;
             }
 
             if (bottomMargin > 0 && !AndroidUtilities.isSmallScreen()) {

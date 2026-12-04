@@ -141,6 +141,7 @@ public final class ParadoksErrorReport {
     }
 
     private static boolean post(String type, String summary, String log, String account) throws Exception {
+        summary = scrub(summary);
         String boundary = "----paradoks" + UUID.randomUUID().toString().replace("-", "");
         ByteArrayOutputStream body = new ByteArrayOutputStream();
         field(body, boundary, "name", "ParadoksGram Android");
@@ -285,9 +286,15 @@ public final class ParadoksErrorReport {
         return sb.toString();
     }
 
-    /** Removes bot tokens and long digit strings (phone numbers, ids) from the log. */
-    private static String scrub(String text) {
-        return text.replaceAll("\\d{6,}:[A-Za-z0-9_-]{30,}", "<token>").replaceAll("\\+?\\d{9,15}", "<son>");
+    /**
+     * Removes bot tokens, file paths (they can reveal folder and file names) and long digit strings (phone
+     * numbers, ids) from text that is about to be sent.
+     */
+    static String scrub(String text) {
+        return text
+                .replaceAll("\\d{6,}:[A-Za-z0-9_-]{30,}", "<token>")
+                .replaceAll("(?<![\\w.:/])(?:/[\\w.~@+-]+){2,}", "<yo'l>")
+                .replaceAll("\\+?\\d{9,15}", "<son>");
     }
 
     private ParadoksErrorReport() {
