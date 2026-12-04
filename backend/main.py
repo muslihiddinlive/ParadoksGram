@@ -12,7 +12,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 async def main() -> None:
     manager = SessionManager()
-    await manager.restore_all()
+    if config.LOCKED:
+        logging.warning("service is locked: stored sessions are not started")
+    else:
+        await manager.restore_all()
 
     app = build_app(manager)
     runner = web.AppRunner(app)

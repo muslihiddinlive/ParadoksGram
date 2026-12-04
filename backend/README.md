@@ -1,5 +1,7 @@
 # ParadoksGram Media Backend
 
+> **Xizmat vaqtincha yopiq** (`config.LOCKED = True`).
+
 Foydalanuvchi sozlamalardan "media bazasi"ni ulaganda va forward
 toggle'ini ikki marta tasdiqlaganda ishga tushadigan server: foydalanuvchi
 nomidan (userbot sifatida) kiradigan Telegram sessiyasi orqali yangi

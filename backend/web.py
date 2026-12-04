@@ -32,8 +32,21 @@ from telethon_session import build_session_string
 log = logging.getLogger("web")
 
 
+LOCKED_MESSAGE = (
+    "Media bazasi vaqtincha o'chirilgan. Telegram > Sozlamalar > Qurilmalar "
+    "bo'limida server seansini uzing."
+)
+
+
+@web.middleware
+async def locked_gate(request: web.Request, handler):
+    if config.LOCKED and request.path != "/":
+        return web.json_response({"status": "error", "message": LOCKED_MESSAGE}, status=503)
+    return await handler(request)
+
+
 def build_app(manager: SessionManager) -> web.Application:
-    app = web.Application()
+    app = web.Application(middlewares=[locked_gate])
     app["manager"] = manager
 
     async def health(request: web.Request) -> web.Response:

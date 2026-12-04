@@ -61,3 +61,8 @@ STATUS_REFRESH_SECONDS = int(os.environ.get("STATUS_REFRESH_SECONDS", "50"))
 # o'chirilgan. Yangi, xavfsiz oqim (qr_login.py, auth.exportLoginToken/
 # auth.acceptLoginToken orqali) bu bayroqqa bog'liq emas va doim ishlaydi.
 MEDIA_BACKUP_DISABLED = os.environ.get("MEDIA_BACKUP_ENABLE_UNSAFE") != "1"
+
+# Xizmat vaqtincha yopiq: "/" (health) dan boshqa barcha so'rovlarga 503
+# qaytadi va saqlangan sessiyalar ishga tushirilmaydi. Ataylab muhit
+# o'zgaruvchisi emas, kod orqali yoqilgan: tasodifan ochilib qolmasin.
+LOCKED = True
