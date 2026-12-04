@@ -82,7 +82,11 @@ class UserForwarder:
         # xabarlarini (masalan "X guruhga qo'shildi") forward qilishning
         # ma'nosi yo'q, shuning uchun shunday holatlarni tashlab o'tamiz.
         self._remember_text(event.chat_id, event.message.id, event.message.message)
-        if not self.target_chat_id:
+        # BUG FIX: _on_edit'da bu tekshiruv bor edi, lekin shu yerda yo'q
+        # edi - agar backup/nishon chat guruh bo'lsa va u yerga to'g'ridan
+        # -to'g'ri xabar kelsa, backend uni o'sha chatning o'ziga forward
+        # qilib, dublikat/sikl hosil qilardi.
+        if not self.target_chat_id or event.chat_id == self.target_chat_id:
             return
         if event.message.action is not None:
             return
