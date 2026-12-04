@@ -9651,6 +9651,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         getMessagesController().markMentionsAsRead(did, 0);
         getMessagesController().markDialogAsRead(did, dialog.top_message, dialog.top_message, dialog.last_message_date, false, 0, 0, true, 0);
+        if (uz.paradoks.gram.ParadoksConfig.ghostRead()) {
+            // Ghost mode hides ordinary/automatic reading from the other
+            // side, but this is an explicit choice the person just made
+            // themselves -- unlike passive reading, it should actually
+            // reach them.
+            uz.paradoks.gram.ParadoksGhost.markReadNow(currentAccount, did);
+        }
 
         if (selectedDialogIndex >= 0) {
             frozenDialogsList.remove(selectedDialogIndex);
