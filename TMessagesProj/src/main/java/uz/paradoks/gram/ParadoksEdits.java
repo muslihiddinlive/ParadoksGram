@@ -51,18 +51,33 @@ public final class ParadoksEdits {
         });
         // PARADOKS: foydalanuvchi so'ragani kabi - media bazasidagi "bitta chatga
         // forward qilish" usuli tahrirlangan xabarlar uchun ham, xuddi shu tarzda
-        // (qurilma ustida, serversiz) ishlasin. Faqat matn haqiqatan o'zgarganda
-        // yuboramiz - faqat media yoki formatlash o'zgargan hollarda emas.
-        if (!before.equals(after)) {
-            long target = ParadoksConfig.dbTarget(account);
-            if (target != 0) {
-                String chatTitle = ParadoksBroadcast.titleOf(account, dialogId);
-                StringBuilder sb = new StringBuilder();
+        // (qurilma ustida, serversiz) ishlasin.
+        // BUG FIX (#5): ilgari faqat matn ("!before.equals(after)") o'zgarganda
+        // yuborilardi - faqat media yoki faqat formatlash o'zgargan tahrirlashlar
+        // uchun backup chatga HECH QANDAY xabarnoma ketmas edi, garchi mahalliy
+        // bazaga yuqorida saqlangan bo'lsa ham. Bu yerga funksiya faqat
+        // haqiqatan NIMADIR o'zgarganda yetib kelgani uchun (29-qatordagi
+        // tekshiruv), endi shart qo'ymasdan, lekin matn uch holatga mos
+        // yoziladi.
+        long target = ParadoksConfig.dbTarget(account);
+        if (target != 0) {
+            String chatTitle = ParadoksBroadcast.titleOf(account, dialogId);
+            StringBuilder sb = new StringBuilder();
+            if (!before.equals(after)) {
                 sb.append("✏️ Tahrirlangan xabar (").append(chatTitle).append(")\n\n");
                 sb.append("Eski matn:\n").append(before.isEmpty() ? "(matnsiz)" : before);
                 sb.append("\n\nYangi matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
-                ParadoksDbForward.enqueueText(account, sb.toString());
+                if (mediaChanged) {
+                    sb.append("\n\n📎 Media ham almashtirildi.");
+                }
+            } else if (mediaChanged) {
+                sb.append("📎 Media almashtirildi (").append(chatTitle).append(")\n\n");
+                sb.append("Matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
+            } else {
+                sb.append("✏️ Formatlash o'zgartirildi (").append(chatTitle).append(")\n\n");
+                sb.append("Matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
             }
+            ParadoksDbForward.enqueueText(account, sb.toString());
         }
     }
 

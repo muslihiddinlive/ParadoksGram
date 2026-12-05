@@ -26,6 +26,29 @@ log = logging.getLogger("forwarder")
 MAX_TEXT_CACHE = 2000
 
 
+def _entities_sig(entities) -> tuple:
+    # BUG FIX (#4): ilgari tahrirlanganmi degan qaror FAQAT matn (before ==
+    # after) bo'yicha chiqarilardi. Agar foydalanuvchi faqat formatlashni
+    # o'zgartirsa (masalan bold/link qo'shsa-yechsa, matnning o'zi bir xil
+    # qolsa), bu "o'zgarish yo'q" deb hisoblanib, tahrirlash HECH QAYERGA
+    # yozilmas edi - hatto edit_store'ga ham. Windows (SameEntities) va
+    # Android (entitiesKey) klientlari buni to'g'ri aniqlaydi, backend esa
+    # ko'r edi. Shu funksiya har bir entity'ning turi+joyi+uzunligi (va
+    # TextUrl uchun url'i)dan taqqoslanadigan imzo yasaydi.
+    if not entities:
+        return ()
+    parts = []
+    for e in entities:
+        parts.append((
+            type(e).__name__,
+            getattr(e, "offset", None),
+            getattr(e, "length", None),
+            getattr(e, "url", None),
+            getattr(e, "language", None),
+        ))
+    return tuple(parts)
+
+
 class UserForwarder:
     def __init__(self, user_key: str, session_string: str, target_chat_id: Optional[int]):
         self.user_key = user_key
@@ -36,7 +59,9 @@ class UserForwarder:
         # paytda ko'rilgan xabarlar uchun bo'ladi - shuning uchun "oldin"
         # matnni bilmasak (masalan server hozirgina ulangan bo'lsa), hech
         # qanday taxmin qilmasdan shunchaki tahrirlash haqida xabar bermaymiz.
-        self._text_cache: "OrderedDict[Tuple[int, int], str]" = OrderedDict()
+        # qiymat: (matn, entities_imzosi) - tahrirlashni "nimadir ko'rinarli
+        # o'zgardimi" deb aniqlash uchun ikkalasi ham kerak (#4-bug fix).
+        self._text_cache: "OrderedDict[Tuple[int, int], Tuple[str, tuple]]" = OrderedDict()
 
     async def start(self) -> None:
         # client.start() interaktiv login oqimi uchun mo'ljallangan (kerak bo'lsa
@@ -81,7 +106,12 @@ class UserForwarder:
         # asl chatdan o'chirilsa, butunlay yo'qoladi. Bo'sh xizmat
         # xabarlarini (masalan "X guruhga qo'shildi") forward qilishning
         # ma'nosi yo'q, shuning uchun shunday holatlarni tashlab o'tamiz.
-        self._remember_text(event.chat_id, event.message.id, event.message.message)
+        self._remember_text(
+            event.chat_id,
+            event.message.id,
+            event.message.message,
+            event.message.entities,
+        )
         # BUG FIX: _on_edit'da bu tekshiruv bor edi, lekin shu yerda yo'q
         # edi - agar backup/nishon chat guruh bo'lsa va u yerga to'g'ridan
         # -to'g'ri xabar kelsa, backend uni o'sha chatning o'ziga forward
@@ -117,9 +147,15 @@ class UserForwarder:
                 event.message.id,
             )
 
-    def _remember_text(self, chat_id: int, msg_id: int, text: Optional[str]) -> None:
+    def _remember_text(
+        self,
+        chat_id: int,
+        msg_id: int,
+        text: Optional[str],
+        entities=None,
+    ) -> None:
         key = (chat_id, msg_id)
-        self._text_cache[key] = text or ""
+        self._text_cache[key] = (text or "", _entities_sig(entities))
         self._text_cache.move_to_end(key)
         while len(self._text_cache) > MAX_TEXT_CACHE:
             self._text_cache.popitem(last=False)
@@ -130,11 +166,22 @@ class UserForwarder:
         # uchun - foydalanuvchining qurilmasi o'chiq bo'lsa ham - tahrirlash
         # aynan shu orqali ushlanib, backup chatga yuboriladi.
         key = (event.chat_id, event.message.id)
-        before = self._text_cache.get(key)
+        cached = self._text_cache.get(key)
+        before = cached[0] if cached is not None else None
+        before_entities = cached[1] if cached is not None else None
         after = event.message.message or ""
-        self._remember_text(event.chat_id, event.message.id, after)
-        if before is None or before == after:
-            # Eski matnni bilmaymiz (server hali ulanmagan payt yozilgan
+        after_entities = _entities_sig(event.message.entities)
+        self._remember_text(
+            event.chat_id,
+            event.message.id,
+            after,
+            event.message.entities,
+        )
+        # BUG FIX (#4): ilgari faqat "before == after" (matn) tekshirilardi -
+        # faqat formatlash o'zgargan tahrirlashlar shu yerda butunlay
+        # yo'qolib ketardi. Endi entities_sig ham solishtiriladi.
+        if cached is None or (before == after and before_entities == after_entities):
+            # Eski holatni bilmaymiz (server hali ulanmagan payt yozilgan
             # xabar bo'lishi mumkin) yoki ko'rinadigan o'zgarish yo'q.
             return
         if event.message.action is not None:
