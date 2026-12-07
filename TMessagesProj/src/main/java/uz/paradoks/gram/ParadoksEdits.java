@@ -33,6 +33,13 @@ public final class ParadoksEdits {
         final long dialogId = updated.dialog_id;
         final int messageId = updated.id;
         final byte[] blob = serialize(old);
+        // BUG FIX (#8): ilgari backup-chatga xabarnoma yuborish (pastda edi)
+        // shu async bloknikidan MUSTAQIL, sinxron ishlardi - agar bir xil
+        // tahrir update'i ikki marta kelsa (kod izohining o'zi aytganidek,
+        // bu haqiqatan ham bo'lishi mumkin), DB qatori to'g'ri deduplikatsiya
+        // qilinsa-da, BIR XIL xabarnoma backup chatga IKKI MARTA yuborilardi.
+        // Endi xabarnoma ham shu dublikat-tekshiruvidan KEYIN, faqat
+        // dublikat bo'lmasa yuboriladi.
         ParadoksDb.async(() -> {
             // avoid duplicates if the same update is delivered twice
             Cursor cursor = ParadoksDb.get().getReadableDatabase().rawQuery(
@@ -48,37 +55,40 @@ public final class ParadoksEdits {
             // the old photo/file is about to be replaced: keep a private copy of it
             String mediaPath = mediaChanged ? copyOldMedia(account, old, dialogId, messageId, ts) : null;
             ParadoksDb.get().insertEdit(account, dialogId, messageId, ts, before, blob, mediaPath);
-        });
-        // PARADOKS: foydalanuvchi so'ragani kabi - media bazasidagi "bitta chatga
-        // forward qilish" usuli tahrirlangan xabarlar uchun ham, xuddi shu tarzda
-        // (qurilma ustida, serversiz) ishlasin.
-        // BUG FIX (#5): ilgari faqat matn ("!before.equals(after)") o'zgarganda
-        // yuborilardi - faqat media yoki faqat formatlash o'zgargan tahrirlashlar
-        // uchun backup chatga HECH QANDAY xabarnoma ketmas edi, garchi mahalliy
-        // bazaga yuqorida saqlangan bo'lsa ham. Bu yerga funksiya faqat
-        // haqiqatan NIMADIR o'zgarganda yetib kelgani uchun (29-qatordagi
-        // tekshiruv), endi shart qo'ymasdan, lekin matn uch holatga mos
-        // yoziladi.
-        long target = ParadoksConfig.dbTarget(account);
-        if (target != 0) {
-            String chatTitle = ParadoksBroadcast.titleOf(account, dialogId);
-            StringBuilder sb = new StringBuilder();
-            if (!before.equals(after)) {
-                sb.append("✏️ Tahrirlangan xabar (").append(chatTitle).append(")\n\n");
-                sb.append("Eski matn:\n").append(before.isEmpty() ? "(matnsiz)" : before);
-                sb.append("\n\nYangi matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
-                if (mediaChanged) {
-                    sb.append("\n\n📎 Media ham almashtirildi.");
+
+            // PARADOKS: foydalanuvchi so'ragani kabi - media bazasidagi "bitta
+            // chatga forward qilish" usuli tahrirlangan xabarlar uchun ham,
+            // xuddi shu tarzda (qurilma ustida, serversiz) ishlasin.
+            // BUG FIX (#5): ilgari faqat matn ("!before.equals(after)")
+            // o'zgarganda yuborilardi - faqat media yoki faqat formatlash
+            // o'zgargan tahrirlashlar uchun backup chatga HECH QANDAY
+            // xabarnoma ketmas edi. Bu yerga faqat haqiqatan NIMADIR
+            // o'zgarganda yetib kelinadi (yuqoridagi tekshiruv), shuning
+            // uchun shart qo'ymasdan, lekin matn uch holatga mos yoziladi.
+            long target = ParadoksConfig.dbTarget(account);
+            if (target != 0) {
+                String chatTitle = ParadoksBroadcast.titleOf(account, dialogId);
+                StringBuilder sb = new StringBuilder();
+                if (!before.equals(after)) {
+                    sb.append("✏️ Tahrirlangan xabar (").append(chatTitle).append(")\n\n");
+                    sb.append("Eski matn:\n").append(before.isEmpty() ? "(matnsiz)" : before);
+                    sb.append("\n\nYangi matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
+                    if (mediaChanged) {
+                        sb.append("\n\n📎 Media ham almashtirildi.");
+                    }
+                } else if (mediaChanged) {
+                    sb.append("📎 Media almashtirildi (").append(chatTitle).append(")\n\n");
+                    sb.append("Matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
+                } else {
+                    sb.append("✏️ Formatlash o'zgartirildi (").append(chatTitle).append(")\n\n");
+                    sb.append("Matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
                 }
-            } else if (mediaChanged) {
-                sb.append("📎 Media almashtirildi (").append(chatTitle).append(")\n\n");
-                sb.append("Matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
-            } else {
-                sb.append("✏️ Formatlash o'zgartirildi (").append(chatTitle).append(")\n\n");
-                sb.append("Matn:\n").append(after.isEmpty() ? "(matnsiz)" : after);
+                // ParadoksDbForward.enqueueText o'zi AndroidUtilities.runOnUIThread
+                // bilan UI thread'ga qaytadi - shu yerdan (DB fon oqimidan)
+                // chaqirish xavfsiz.
+                ParadoksDbForward.enqueueText(account, sb.toString());
             }
-            ParadoksDbForward.enqueueText(account, sb.toString());
-        }
+        });
     }
 
     /** Identifies the attached photo / file so a replaced media can be noticed. */

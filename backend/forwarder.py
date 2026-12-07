@@ -49,6 +49,62 @@ def _entities_sig(entities) -> tuple:
     return tuple(parts)
 
 
+# BUG FIX (#10): /sessions/{user_key}/edits ("backend/edit_store.py" orqali)
+# ilgari faqat matn ("before"/"after") qaytarardi - formatlash (bold, link,
+# va h.k.) butunlay yo'qolardi. Windows klienti buni mahalliy jurnalda
+# (paradoks_store.cpp) saqlaganda ham, serverdan boshqa qurilma tahririni
+# so'raganda ham bir xil "EntityType" kodlaridan foydalanadi (lib_ui/ui/text/
+# text_entity.h, desktop-app/lib_ui@c3f7343). Shu lug'at Telethon'ning
+# entity klasslarini aynan o'sha kodlarga moslaydi - faqat haqiqatda
+# formatlashga tegishli, keng tarqalgan turlar bilan cheklangan: notanish
+# tur uchun noto'g'ri kod yuborish, formatni umuman ko'rsatmaslikdan battar.
+_ENTITY_TYPE_CODES = {
+    "MessageEntityUrl": 1,
+    "MessageEntityTextUrl": 2,       # data = url
+    "MessageEntityEmail": 3,
+    "MessageEntityHashtag": 4,
+    "MessageEntityCashtag": 5,
+    "MessageEntityMention": 6,
+    "MessageEntityMentionName": 7,   # data = user_id
+    "MessageEntityCustomEmoji": 8,   # data = document_id
+    "MessageEntityBotCommand": 9,
+    "MessageEntityPhone": 12,
+    "MessageEntityBankCard": 13,
+    "MessageEntityBold": 15,
+    "MessageEntityItalic": 17,
+    "MessageEntityUnderline": 18,
+    "MessageEntityStrike": 19,
+    "MessageEntityCode": 20,
+    "MessageEntityPre": 21,          # data = language
+    "MessageEntityBlockquote": 22,
+    "MessageEntitySpoiler": 23,
+}
+
+
+def _serialize_entities(entities) -> list:
+    if not entities:
+        return []
+    result = []
+    for e in entities:
+        code = _ENTITY_TYPE_CODES.get(type(e).__name__)
+        if code is None:
+            continue
+        data = getattr(e, "url", None) or getattr(e, "language", None)
+        if data is None and getattr(e, "user_id", None) is not None:
+            data = str(e.user_id)
+        if data is None and getattr(e, "document_id", None) is not None:
+            data = str(e.document_id)
+        item = {
+            "type": code,
+            "offset": e.offset,
+            "length": e.length,
+        }
+        if data:
+            item["data"] = data
+        result.append(item)
+    return result
+
+
 class UserForwarder:
     def __init__(self, user_key: str, session_string: str, target_chat_id: Optional[int]):
         self.user_key = user_key
@@ -132,7 +188,10 @@ class UserForwarder:
         if copy_message is None:
             return
         try:
-            copy_store.record_copy(
+            # BUG FIX (#9): record_copy() sinxron disk I/O - to'g'ridan-to'g'ri
+            # chaqirilsa umumiy event loop'ni bloklaydi. Executor orqali
+            # ishlaydigan async wrapper ishlatiladi.
+            await copy_store.record_copy_async(
                 self.user_key,
                 source_chat_id=event.chat_id,
                 source_msg_id=event.message.id,
@@ -187,12 +246,17 @@ class UserForwarder:
         if event.message.action is not None:
             return
         try:
-            edit_store.record_edit(
+            # BUG FIX (#9): record_edit() ham xuddi shunday - executor
+            # orqali ishlaydigan async wrapper'ga o'tkazildi.
+            # BUG FIX (#10): formatlash ham (entities) saqlanadi, aks holda
+            # boshqa qurilmadan so'ralganda faqat yalang'och matn qaytadi.
+            await edit_store.record_edit_async(
                 self.user_key,
                 chat_id=event.chat_id,
                 msg_id=event.message.id,
                 before=before,
                 after=after,
+                entities=_serialize_entities(event.message.entities),
             )
         except Exception:
             log.exception(

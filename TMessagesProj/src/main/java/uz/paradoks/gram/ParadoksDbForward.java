@@ -33,6 +33,12 @@ final class ParadoksDbForward {
         final long srcDialog;
         final int srcMid;
         final int srcDate;
+        // BUG FIX (#7): matchEcho() ilgari FAQAT srcDate (soniya aniqlikdagi
+        // fwd_from.date) bo'yicha moslashtirardi - agar bir soniya ichida
+        // IKKI XIL chatdan media forward qilinsa, ular bir-biriga
+        // ALMASHTIRILISHI mumkin edi. Asl xabarning yuboruvchisi ham
+        // ikkinchi mezon sifatida saqlanadi.
+        final long srcFrom;
 
         Pending(int account, MessageObject object) {
             this.account = account;
@@ -40,6 +46,9 @@ final class ParadoksDbForward {
             this.srcDialog = object.getDialogId();
             this.srcMid = object.getId();
             this.srcDate = object.messageOwner != null ? object.messageOwner.date : 0;
+            this.srcFrom = (object.messageOwner != null)
+                    ? DialogObject.getPeerDialogId(object.messageOwner.from_id)
+                    : 0;
         }
     }
 
@@ -130,9 +139,15 @@ final class ParadoksDbForward {
             if (m == null || !m.out || m.id >= 0 || m.fwd_from == null) {
                 continue;
             }
+            // BUG FIX (#7): endi sana bilan birga asl yuboruvchi ham
+            // solishtiriladi - ikkita boshqa chatdan bir xil soniyada kelgan
+            // media endi bir-biriga almashtirilmaydi.
+            final long fromDialogId = DialogObject.getPeerDialogId(m.fwd_from.from_id);
             for (int i = 0; i < awaiting.size(); i++) {
                 Pending p = awaiting.get(i);
-                if (p.account == account && p.srcDate == m.fwd_from.date) {
+                if (p.account == account
+                        && p.srcDate == m.fwd_from.date
+                        && p.srcFrom == fromDialogId) {
                     awaiting.remove(i);
                     temp.put(account + "_" + m.id, p);
                     break;

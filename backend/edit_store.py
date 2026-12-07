@@ -26,6 +26,7 @@ uchun ham xuddi shunday) - bu fayl ham redeploy paytida o'chib ketishi
 mumkin. Hozircha shu cheklov bilan qabul qilingan.
 """
 
+import asyncio
 import json
 import os
 import threading
@@ -64,17 +65,25 @@ def record_edit(
     msg_id: int,
     before: str,
     after: str,
+    entities: Optional[List[dict]] = None,
 ) -> None:
     with _lock:
         data = _load_raw()
         user_map = data.get(user_key, {})
         key = _key(chat_id, msg_id)
         versions = user_map.get(key, [])
-        versions.append({
+        entry = {
             "ts": int(time.time()),
             "before": before,
             "after": after,
-        })
+        }
+        # BUG FIX (#10): "after" matnining formatlashi (entities) ham
+        # saqlanadi - aks holda klient (Windows) boshqa qurilmadan sodir
+        # bo'lgan tahrirni so'raganda, bold/link/kod kabi formatlash
+        # butunlay yo'qolib, yalang'och matn ko'rsatilardi.
+        if entities:
+            entry["entities"] = entities
+        versions.append(entry)
         # Bitta xabar uchun tarix cheksiz o'sib ketmasin.
         if len(versions) > config.MAX_EDITS_PER_MESSAGE:
             versions = versions[-config.MAX_EDITS_PER_MESSAGE:]
@@ -93,6 +102,27 @@ def record_edit(
 
         data[user_key] = user_map
         _save_raw(data)
+
+
+async def record_edit_async(
+    user_key: str,
+    chat_id: int,
+    msg_id: int,
+    before: str,
+    after: str,
+    entities: Optional[List[dict]] = None,
+) -> None:
+    # BUG FIX (#9): record_edit() disk I/O'ni (ochish/o'qish/yozish,
+    # os.replace) threading.Lock ostida, lekin SINXRON bajaradi. Bu
+    # to'g'ridan-to'g'ri async handler ichidan (forwarder.py) chaqirilsa,
+    # bitta process'dagi BARCHA foydalanuvchilar uchun umumiy asyncio
+    # event loop shu disk I/O davomida bloklanadi - ko'p foydalanuvchi bir
+    # vaqtda tahrirlashsa, HAMMA uchun kechikish yuzaga keladi. Executor'da
+    # ishga tushirib, event loop'ni bo'shatib qo'yamiz.
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(
+        None, record_edit, user_key, chat_id, msg_id, before, after, entities
+    )
 
 
 def get_edits(user_key: str, chat_id: int, msg_id: int) -> Optional[List[dict]]:

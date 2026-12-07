@@ -27,6 +27,7 @@ qilingan (sessiyalar bilan bir xil holat); productionga chiqishda
 ikkalasini ham tashqi/persistent saqlashga ko'chirish kerak bo'ladi.
 """
 
+import asyncio
 import json
 import os
 import threading
@@ -82,6 +83,28 @@ def record_copy(
                 user_map.pop(k, None)
         data[user_key] = user_map
         _save_raw(data)
+
+
+async def record_copy_async(
+    user_key: str,
+    source_chat_id: int,
+    source_msg_id: int,
+    target_chat_id: int,
+    copy_msg_id: int,
+) -> None:
+    # BUG FIX (#9): edit_store.record_edit_async bilan bir xil sabab -
+    # record_copy()ning sinxron disk I/O'si async handler'dan to'g'ridan
+    # -to'g'ri chaqirilsa, umumiy event loop'ni bloklaydi.
+    loop = asyncio.get_running_loop()
+    await loop.run_in_executor(
+        None,
+        record_copy,
+        user_key,
+        source_chat_id,
+        source_msg_id,
+        target_chat_id,
+        copy_msg_id,
+    )
 
 
 def get_copy(
