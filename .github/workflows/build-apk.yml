@@ -216,8 +216,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Only main reaches users. A build of any other branch (a manual run on a feature branch, say) stays in
+      # this private repo, so an older branch can never overwrite the newest main build in the updater.
       - name: Publish release to the public ParadoksGram-releases repo
-        if: ${{ env.RELEASES_TOKEN != '' && !inputs.fast && github.ref_name != 'diagnostics' }}
+        if: ${{ env.RELEASES_TOKEN != '' && !inputs.fast && github.ref_name == 'main' }}
         continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:

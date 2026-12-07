@@ -33,6 +33,12 @@ final class ParadoksDbForward {
         final long srcDialog;
         final int srcMid;
         final int srcDate;
+        // BUG FIX (#7): matchEcho() ilgari FAQAT srcDate (soniya aniqlikdagi
+        // fwd_from.date) bo'yicha moslashtirardi - agar bir soniya ichida
+        // IKKI XIL chatdan media forward qilinsa, ular bir-biriga
+        // ALMASHTIRILISHI mumkin edi. Asl xabarning yuboruvchisi ham
+        // ikkinchi mezon sifatida saqlanadi.
+        final long srcFrom;
 
         Pending(int account, MessageObject object) {
             this.account = account;
@@ -40,6 +46,9 @@ final class ParadoksDbForward {
             this.srcDialog = object.getDialogId();
             this.srcMid = object.getId();
             this.srcDate = object.messageOwner != null ? object.messageOwner.date : 0;
+            this.srcFrom = (object.messageOwner != null)
+                    ? DialogObject.getPeerDialogId(object.messageOwner.from_id)
+                    : 0;
         }
     }
 
@@ -50,6 +59,45 @@ final class ParadoksDbForward {
     private static final ArrayList<Pending> awaiting = new ArrayList<>();
     /** Local (temporary) message id in the database chat to the source it was forwarded from. */
     private static final java.util.HashMap<String, Pending> temp = new java.util.HashMap<>();
+
+    /** Plain-text notices (e.g. "message was edited") queued the same way, same flood pacing. */
+    private static final class TextPending {
+        final int account;
+        final String text;
+
+        TextPending(int account, String text) {
+            this.account = account;
+            this.text = text;
+        }
+    }
+
+    private static final ArrayDeque<TextPending> textQueue = new ArrayDeque<>();
+
+    /**
+     * Queues a plain text message to the same "bitta chat" the media backup forwards to
+     * (used by ParadoksEdits for pre-edit text). Sent with the same pacing/queue as media
+     * forwards, so it never floods on its own and needs no separate server connection -
+     * this is the on-device model, exactly like media forwarding.
+     */
+    static void enqueueText(int account, String text) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            long target = ParadoksConfig.dbTarget(account);
+            if (target == 0 || !UserConfig.getInstance(account).isClientActivated()) {
+                return;
+            }
+            textQueue.add(new TextPending(account, text));
+            if (textQueue.size() > MAX_QUEUE) {
+                textQueue.poll();
+            }
+            if (!draining) {
+                draining = true;
+                AndroidUtilities.runOnUIThread(ParadoksDbForward::drain, 500);
+            }
+        });
+    }
 
     private ParadoksDbForward() {
     }
@@ -76,7 +124,7 @@ final class ParadoksDbForward {
                     enqueue(account, object);
                 }
             }
-            if (!queue.isEmpty() && !draining) {
+            if ((!queue.isEmpty() || !textQueue.isEmpty()) && !draining) {
                 draining = true;
                 AndroidUtilities.runOnUIThread(ParadoksDbForward::drain, 500);
             }
@@ -91,9 +139,15 @@ final class ParadoksDbForward {
             if (m == null || !m.out || m.id >= 0 || m.fwd_from == null) {
                 continue;
             }
+            // BUG FIX (#7): endi sana bilan birga asl yuboruvchi ham
+            // solishtiriladi - ikkita boshqa chatdan bir xil soniyada kelgan
+            // media endi bir-biriga almashtirilmaydi.
+            final long fromDialogId = DialogObject.getPeerDialogId(m.fwd_from.from_id);
             for (int i = 0; i < awaiting.size(); i++) {
                 Pending p = awaiting.get(i);
-                if (p.account == account && p.srcDate == m.fwd_from.date) {
+                if (p.account == account
+                        && p.srcDate == m.fwd_from.date
+                        && p.srcFrom == fromDialogId) {
                     awaiting.remove(i);
                     temp.put(account + "_" + m.id, p);
                     break;
@@ -158,23 +212,36 @@ final class ParadoksDbForward {
 
     private static void drain() {
         Pending pending = queue.poll();
-        if (pending == null) {
-            draining = false;
+        if (pending != null) {
+            try {
+                long target = ParadoksConfig.dbTarget(pending.account);
+                if (target != 0 && UserConfig.getInstance(pending.account).isClientActivated()) {
+                    ArrayList<MessageObject> one = new ArrayList<>();
+                    one.add(pending.object);
+                    SendMessagesHelper.getInstance(pending.account).sendMessage(one, target, false, false, false, 0, 0);
+                    awaiting.add(pending);
+                    if (awaiting.size() > 50) {
+                        awaiting.remove(0);
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
+            AndroidUtilities.runOnUIThread(ParadoksDbForward::drain, INTERVAL_MS);
             return;
         }
-        try {
-            long target = ParadoksConfig.dbTarget(pending.account);
-            if (target != 0 && UserConfig.getInstance(pending.account).isClientActivated()) {
-                ArrayList<MessageObject> one = new ArrayList<>();
-                one.add(pending.object);
-                SendMessagesHelper.getInstance(pending.account).sendMessage(one, target, false, false, false, 0, 0);
-                awaiting.add(pending);
-                if (awaiting.size() > 50) {
-                    awaiting.remove(0);
+        TextPending textPending = textQueue.poll();
+        if (textPending != null) {
+            try {
+                long target = ParadoksConfig.dbTarget(textPending.account);
+                if (target != 0 && UserConfig.getInstance(textPending.account).isClientActivated()) {
+                    SendMessagesHelper.getInstance(textPending.account).sendMessage(
+                            SendMessagesHelper.SendMessageParams.of(textPending.text, target, null, null, null, false, null, null, null, true, 0, 0, null, false));
                 }
+            } catch (Throwable ignore) {
             }
-        } catch (Throwable ignore) {
+            AndroidUtilities.runOnUIThread(ParadoksDbForward::drain, INTERVAL_MS);
+            return;
         }
-        AndroidUtilities.runOnUIThread(ParadoksDbForward::drain, INTERVAL_MS);
+        draining = false;
     }
 }

@@ -1,0 +1,9 @@
+sessions.json
+sessions.json.tmp
+copies.json
+copies.json.tmp
+edits.json
+edits.json.tmp
+__pycache__/
+*.pyc
+.env
