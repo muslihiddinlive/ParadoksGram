@@ -347,6 +347,22 @@ public class ParadoksDeletedDbActivity extends BaseFragment implements Notificat
         builder.setPositiveButton("Baza qilish", (d, w) -> {
             ParadoksConfig.setDbTarget(currentAccount, row.dialogId);
             refresh();
+            // Fon rejimi (server) ulangan bo'lsa, nusxalar yangi chatga ketishi uchun serverga ham aytamiz.
+            final org.telegram.messenger.MediaBackupController backup = org.telegram.messenger.MediaBackupController.getInstance();
+            if (backup.isEnabled(currentAccount)) {
+                backup.updateTarget(currentAccount, row.dialogId, new org.telegram.messenger.MediaBackupController.Callback() {
+                    @Override
+                    public void onSuccess() {
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        if (getParentActivity() != null) {
+                            android.widget.Toast.makeText(getParentActivity(), "Fon rejimidagi server chatni almashtirmadi: " + message, android.widget.Toast.LENGTH_LONG).show();
+                        }
+                    }
+                });
+            }
         });
         builder.setNegativeButton("Bekor qilish", null);
         showDialog(builder.create());

@@ -11689,12 +11689,18 @@
     <string name="MediaBackupSettings">Media bazasi</string>
     <string name="MediaBackupHeader">Media bazasi (fon rejimi)</string>
     <string name="MediaBackupConnectRow">Media bazasiga ulash</string>
-    <string name="MediaBackupConnectTitle">Media bazasiga ulash</string>
-    <string name="MediaBackupConnectMessage">Media saqlanadigan chat allaqachon \"O\'chirilgan media bazasi\"da tanlangan bo\'lishi kerak.</string>
-    <string name="MediaBackupForwardRow">Avtomatik forward</string>
-    <string name="MediaBackupForwardTitle">Avtomatik forward</string>
-    <string name="MediaBackupForwardConfirm1">Yangi media xabarlar ulangan media bazasiga avtomatik forward qilinadi, qurilmangiz o\'chiq bo\'lsa ham. Davom etasizmi?</string>
-    <string name="MediaBackupForwardConfirm2">Haqiqatan ham yoqmoqchimisiz?</string>
-    <string name="MediaBackupEnabled">Avtomatik forward yoqildi</string>
-    <string name="MediaBackupInfo">Yoqilganda, kelgan yangi media xabarlar yuqorida tanlangan media bazasiga avtomatik forward qilinadi - qurilmangiz o\'chiq bo\'lsa ham. Istalgan vaqtda yuqoridagi tugmani o\'chirib, ulanishni bekor qilishingiz mumkin.</string>
+    <string name="MediaBackupConnectTitle">Server akkauntingizga kiradi</string>
+    <string name="MediaBackupConnectConsent">Davom etsangiz, %1$s serveri akkauntingizga alohida seans sifatida kiradi (Sozlamalar → Qurilmalar\'da \"ParadoksGram Media Backup\" nomi bilan ko\'rinadi) va kiruvchi BARCHA xabarlaringiz nusxasini \"%2$s\" chatiga yuboradi: matn ham, media ham, shaxsiy chatlar va guruhlar ham. Telefoningiz o\'chiq bo\'lsa ham ishlayveradi.\n\n• Server shu seans orqali xabarlaringizni o\'qiy oladi. Unga faqat ishonadigan odamlar serverini ulang.\n• Ikki bosqichli parolingiz bo\'lsa, u bir martalik serverga yuboriladi (saqlanmaydi).\n• Forward taqiqlangan chatlar va o\'zi o\'chadigan media nusxalanmaydi.\n• Server siz online ekaningizni yashirib turadi.\n• Istalgan vaqtda shu yerdan yoki Qurilmalar ro\'yxatidan uzishingiz mumkin.</string>
+    <string name="MediaBackupConnectAccept">Roziman, ulash</string>
+    <string name="MediaBackupNoTarget">Avval nusxa saqlanadigan chatni tanlang: Sozlamalar → ParadoksGram → \"O\'chirilgan media bazasi\".</string>
+    <string name="MediaBackupEnabled">Media bazasi ulandi</string>
+    <string name="MediaBackupDisconnectForce">Serverga ulanib bo\'lmadi. Baribir qurilmadan olib tashlansinmi? Server seansi Telegram\'da qolishi mumkin: uni Sozlamalar → Qurilmalar\'dan o\'zingiz uzing.</string>
+    <string name="MediaBackupForgetLocally">Olib tashlash</string>
+    <string name="MediaBackupStatusConnected">Holat: ishlayapti. Nusxalar \"%1$s\" chatiga boradi.</string>
+    <string name="MediaBackupStatusReconnecting">Holat: server Telegram bilan qayta ulanmoqda.</string>
+    <string name="MediaBackupStatusTarget">Holat: server \"%1$s\" chatini topa olmayapti yoki unga yoza olmayapti. Boshqa chat tanlang.</string>
+    <string name="MediaBackupStatusRevoked">Holat: seans Telegram\'da bekor qilingan. Qayta ulang.</string>
+    <string name="MediaBackupStatusChecking">Holat tekshirilmoqda…</string>
+    <string name="MediaBackupStatusUnknown">Holatni bilib bo\'lmadi: %1$s</string>
+    <string name="MediaBackupInfo">Server kiruvchi xabarlarni tanlangan chatga nusxalaydi (qurilmangiz o\'chiq bo\'lsa ham) va tahrirlangan xabarlarning eski matnini saqlaydi. Nusxa saqlanadigan chatni o\'zgartirsangiz, server ham shunga o\'tadi.</string>
 </resources>

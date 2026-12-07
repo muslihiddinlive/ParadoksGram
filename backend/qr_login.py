@@ -1,72 +1,76 @@
-"""Media bazasi uchun XAVFSIZ ulanish - Telegramning rasmiy "QR orqali
-kirish" oqimi (auth.exportLoginToken / auth.acceptLoginToken) orqali.
+"""Media bazasi uchun ulanish - Telegramning rasmiy "QR orqali kirish"
+oqimi (auth.exportLoginToken / auth.acceptLoginToken).
 
 Foydalanuvchining ilovadagi JONLI sessiyasiga (auth_key) HECH QACHON
-tegilmaydi va u hech qayerga yuborilmaydi. Buning o'rniga:
+tegilmaydi va u hech qayerga yuborilmaydi. Backend o'zining mustaqil
+seansini yaratadi; ilova uni auth.acceptLoginToken bilan tasdiqlaydi. Bu
+seans Sozlamalar -> Qurilmalar ro'yxatida alohida ko'rinadi va istalgan
+vaqt bekor qilinishi mumkin.
 
-1. Backend o'zining mutlaqo mustaqil, hali login qilinmagan Telethon
-   mijozini yaratadi va standart "QR orqali kirish" (auth.exportLoginToken)
-   so'rovini yuboradi - bu xuddi Telegram Desktop/Web ochganda chiqadigan
-   QR kod bilan bir xil mexanizm.
-2. ParadoksGram ilovasi (allaqachon login qilingan, O'ZINING mavjud
-   sessiyasi orqali) shu tokenni auth.acceptLoginToken chaqiruvi bilan
-   tasdiqlaydi - bu Telegramning rasmiy, "boshqa qurilmada QR skanerlash"
-   funksiyasi bilan AYNAN bir xil, kutilgan xatti-harakat.
-3. Shundan keyin backend o'zining TO'LIQ MUSTAQIL auth_key'iga ega
-   bo'ladi - bu Sozlamalar -> Qurilmalar ro'yxatida alohida sessiya
-   sifatida ko'rinadi va foydalanuvchi istalgan vaqt uni bekor qilishi
-   mumkin.
+Egalik tekshiruvi:
+- start() har bir oqim uchun tasodifiy flow_secret qaytaradi; holatni
+  so'rash va parol yuborish faqat shu sir bilan mumkin;
+- tasdiqlagan akkaunt ID'si so'ralgan user_key bilan mos kelmasa, seans
+  darhol bekor qilinadi;
+- muvaffaqiyatli ulanishda api_token beriladi - keyingi barcha
+  so'rovlar shu token bilan.
 
-Natijada ikki sessiya (asosiy ilova + backend) bir-biriga mutlaqo
-bog'liq emas - Telegramning "bitta auth_key ikki xil ilova sifatida
-ishlatilyapti" degan seans-o'g'irlash tekshiruvi endi ishga tushmaydi.
-
-MUHIM (arxitektura eslatmasi): tasdiqlanishni kutish BITTA uzun HTTP
-so'rovda emas, FON VAZIFASI (background task) + Android tomonidan tez-tez
-QISQA so'rovlar (polling) orqali amalga oshiriladi. Avvalgi versiyada
-/sessions/qr/finish kutish tugamaguncha (20 soniyagacha) HTTP javobini
-ushlab turar edi - bu Android'ning o'zining readTimeout'idan (15s) uzunroq
-bo'lib, deyarli har doim mijoz tomonida oldinroq timeout berar edi va
-funksiya "sekin ishlayapti/ishlamayapti" bo'lib ko'rinar edi.
+Hech bir HTTP so'rovi uzoq kutmaydi: tasdiqlash fon vazifasida kutiladi,
+ilova qisqa polling qiladi.
 """
 
 import asyncio
 import base64
 import datetime
 import logging
-import time
+import secrets
 from typing import Dict, Optional
 
-from telethon import TelegramClient
+from telethon import errors
 from telethon.errors import SessionPasswordNeededError
-from telethon.sessions import StringSession
 
 import config
 import session_store
+from forwarder import TargetUnavailable, make_client
 
 log = logging.getLogger("qr_login")
 
-_PENDING_TTL_SECONDS = 180  # shundan ortiq kutib turgan pending yozuvlar tozalanadi
+_EXPIRED = "Ulanish urinishi topilmadi yoki muddati tugagan. Qaytadan urinib ko'ring."
 
 
-class _Pending:
-    __slots__ = ("client", "qr", "target_chat_id", "created_at", "status", "message", "task", "saved_session_string")
+class TooManyFlows(Exception):
+    pass
 
-    def __init__(self, client, qr, target_chat_id):
+
+class _Flow:
+    def __init__(self, user_key: str, target_chat_id: int, client, qr):
+        self.user_key = user_key
+        self.target_chat_id = target_chat_id
         self.client = client
         self.qr = qr
-        self.target_chat_id = target_chat_id
-        self.created_at = time.monotonic()
-        self.status = "waiting"  # waiting | password_required | connected | error
+        # waiting | password_required | activating | connected | error
+        self.status = "waiting"
         self.message: Optional[str] = None
+        self.api_token: Optional[str] = None
+        self.collected = False
+        self.password_attempts = 0
+        self.checking_password = False
         self.task: Optional[asyncio.Task] = None
-        self.saved_session_string: Optional[str] = None
+        self.expiry: Optional[asyncio.Task] = None
 
 
-_pending: Dict[str, _Pending] = {}
+_flows: Dict[str, _Flow] = {}  # sha256(flow_secret) -> oqim
+_starting = 0
 
 
-async def _disconnect_quiet(client) -> None:
+def _find(user_key: str, flow_secret: str) -> Optional[_Flow]:
+    flow = _flows.get(session_store.hash_token(flow_secret))
+    if flow is None or flow.user_key != user_key:
+        return None
+    return flow
+
+
+async def _discard_client(client) -> None:
     try:
         if client.is_connected():
             await client.disconnect()
@@ -74,130 +78,173 @@ async def _disconnect_quiet(client) -> None:
         log.exception("mijozni uzishda xatolik")
 
 
-async def _drop(user_key: str) -> None:
-    p = _pending.pop(user_key, None)
-    if p is not None:
-        if p.task is not None:
-            p.task.cancel()
-        await _disconnect_quiet(p.client)
+async def _revoke_client(client) -> None:
+    try:
+        await client.log_out()
+    except Exception:
+        log.exception("yangi seansni bekor qilib bo'lmadi")
+    await _discard_client(client)
 
 
-async def _cleanup_stale() -> None:
-    now = time.monotonic()
-    stale = [k for k, v in _pending.items() if now - v.created_at > _PENDING_TTL_SECONDS]
-    for k in stale:
-        await _drop(k)
+async def start(user_key: str, target_chat_id: int, manager) -> dict:
+    """Yangi mustaqil mijoz yaratadi va QR-login tokenini qaytaradi."""
+    global _starting
+    pending = sum(1 for f in _flows.values() if f.status != "connected")
+    if pending + _starting >= config.MAX_PENDING_FLOWS:
+        raise TooManyFlows()
+    _starting += 1
+    try:
+        client = make_client()
+        try:
+            await client.connect()
+            qr = await client.qr_login()
+        except BaseException:
+            await _discard_client(client)
+            raise
+    finally:
+        _starting -= 1
 
-
-async def start(user_key: str, target_chat_id: Optional[int]) -> dict:
-    """Yangi, mustaqil mijoz yaratadi va QR-login tokenini qaytaradi.
-    Tasdiqlanishni FON VAZIFASI kutadi - bu chaqiruv darhol qaytadi."""
-    await _cleanup_stale()
-    await _drop(user_key)
-
-    client = TelegramClient(StringSession(), config.API_ID, config.API_HASH)
-    await client.connect()
-    qr = await client.qr_login()
-    pending = _Pending(client, qr, target_chat_id)
-    _pending[user_key] = pending
-    pending.task = asyncio.create_task(_watch(user_key))
+    flow_secret = secrets.token_urlsafe(32)
+    key = session_store.hash_token(flow_secret)
+    flow = _Flow(user_key, target_chat_id, client, qr)
+    _flows[key] = flow
+    flow.task = asyncio.create_task(_watch(flow, manager))
+    flow.expiry = asyncio.create_task(_expire(key, manager))
 
     expires_in = (qr.expires - datetime.datetime.now(tz=datetime.timezone.utc)).total_seconds()
     return {
         "status": "ok",
         # standart (paddingli) base64url - Android tomonida Base64.URL_SAFE bilan o'qiladi
         "token": base64.urlsafe_b64encode(qr.token).decode("ascii"),
+        "flow_secret": flow_secret,
         "expires_in": max(1, int(expires_in)),
     }
 
 
-async def _watch(user_key: str) -> None:
-    """Fon vazifasi: tasdiqlanishini (yoki muddati tugashini) kutadi va
-    pending.status'ni yangilaydi - Android buni poll() orqali so'raydi."""
-    pending = _pending.get(user_key)
-    if pending is None:
-        return
+async def _watch(flow: _Flow, manager) -> None:
     try:
-        await asyncio.wait_for(pending.qr.wait(), timeout=_PENDING_TTL_SECONDS)
+        await asyncio.wait_for(flow.qr.wait(), timeout=config.QR_FLOW_TTL_SECONDS)
     except SessionPasswordNeededError:
-        pending.status = "password_required"
-        return
-    except asyncio.CancelledError:
+        flow.status = "password_required"
         return
     except asyncio.TimeoutError:
-        pending.status = "error"
-        pending.message = "Tasdiqlash vaqti tugadi. Qaytadan urinib ko'ring."
+        flow.status = "error"
+        flow.message = "Tasdiqlash vaqti tugadi. Qaytadan urinib ko'ring."
         return
-    except Exception as e:
-        log.exception("qr watch failed for %s", user_key)
-        pending.status = "error"
-        pending.message = str(e)
-        return
-
-    await _complete(user_key, pending)
-
-
-async def poll(user_key: str, manager) -> dict:
-    """Android bu funksiyani 1-2 soniyada bir chaqirib, joriy holatni
-    so'raydi. Hech qachon uzoq bloklamaydi - darhol qaytadi."""
-    pending = _pending.get(user_key)
-    if pending is None:
-        return {"status": "error", "message": "Avval QR so'rovi boshlanmagan yoki muddati tugagan. Qaytadan urinib ko'ring."}
-
-    if pending.status == "connected":
-        # forwarder'ni ishga tushirish BIROZ vaqt olishi mumkin - buni
-        # fon vazifasiga qoldiramiz, shunda bu poll chaqiruvi darhol
-        # qaytadi va Android tomonida yana timeout bo'lib qolmaydi.
-        _pending.pop(user_key, None)
-        asyncio.create_task(_finalize_forwarder(user_key, pending, manager))
-        return {"status": "connected"}
-    if pending.status == "error":
-        message = pending.message or "Nomaʼlum xatolik"
-        await _drop(user_key)
-        return {"status": "error", "message": message}
-    # waiting | password_required
-    return {"status": pending.status}
-
-
-async def submit_password(user_key: str, password: str, manager) -> dict:
-    """Agar akkountda bulutli parol (2FA) yoqilgan bo'lsa, poll()
-    "password_required" qaytargandan keyin shu chaqiriladi. Natija ham
-    poll() orqali kuzatiladi (status darhol "waiting"ga qaytariladi)."""
-    pending = _pending.get(user_key)
-    if pending is None:
-        return {"status": "error", "message": "Avval QR so'rovi boshlanmagan yoki muddati tugagan. Qaytadan urinib ko'ring."}
-    try:
-        await pending.client.sign_in(password=password)
-    except Exception as e:
-        log.exception("qr password sign-in failed for %s", user_key)
-        return {"status": "error", "message": "Parol noto'g'ri yoki xatolik yuz berdi: " + str(e)}
-
-    await _complete(user_key, pending)
-    return {"status": "ok"}
-
-
-async def _complete(user_key: str, pending: "_Pending") -> None:
-    """Login muvaffaqiyatli bo'lgach chaqiriladi - sessiya satrini olib,
-    pending.status'ni "connected" qiladi. Forwarder'ni ishga tushirish
-    poll() ichida (manager mavjud bo'lganda) amalga oshiriladi."""
-    try:
-        session_string = pending.client.session.save()
-    except Exception as e:
-        log.exception("session.save() failed for %s", user_key)
-        pending.status = "error"
-        pending.message = str(e)
-        return
-    pending.saved_session_string = session_string
-    pending.status = "connected"
-
-
-async def _finalize_forwarder(user_key: str, pending: "_Pending", manager) -> None:
-    session_string = pending.saved_session_string
-    if session_string is None:
-        return
-    await _disconnect_quiet(pending.client)
-    try:
-        await manager.start_forwarder(user_key, session_string, pending.target_chat_id)
-        session_store.save_session(user_key, session_string, pending.target_chat_id)
     except Exception:
-        log.exception("failed to start forwarder after qr login for %s", user_key)
+        log.exception("qr watch failed for %s", flow.user_key)
+        flow.status = "error"
+        flow.message = "Tasdiqlashda xatolik. Qaytadan urinib ko'ring."
+        return
+    await _activate(flow, manager)
+
+
+async def _activate(flow: _Flow, manager) -> None:
+    """Login tugadi: egasini tekshiradi va forwarder'ni ishga tushiradi.
+    "connected" faqat hammasi ishlagandan keyin e'lon qilinadi."""
+    flow.status = "activating"
+    try:
+        me = await flow.client.get_me()
+        if me is None or str(me.id) != flow.user_key:
+            log.warning("approving account does not match requested user_key %s", flow.user_key)
+            await _revoke_client(flow.client)
+            flow.status = "error"
+            flow.message = "Tasdiqlagan akkaunt so'ralgan akkauntga mos kelmadi."
+            return
+        session_string = flow.client.session.save()
+        api_token = secrets.token_urlsafe(32)
+        # Muvaffaqiyatsiz bo'lsa activate() seansni o'zi bekor qiladi.
+        await manager.activate(
+            flow.user_key,
+            session_string,
+            flow.target_chat_id,
+            session_store.hash_token(api_token),
+            client=flow.client,
+        )
+    except TargetUnavailable:
+        flow.status = "error"
+        flow.message = (
+            "Server backup chatni topa olmadi yoki unga yoza olmadi. "
+            "Boshqa chat tanlab, qaytadan urinib ko'ring."
+        )
+        return
+    except Exception:
+        log.exception("activation failed for %s", flow.user_key)
+        await _revoke_client(flow.client)
+        flow.status = "error"
+        flow.message = "Serverda ulanishni ishga tushirib bo'lmadi. Qaytadan urinib ko'ring."
+        return
+    flow.api_token = api_token
+    flow.status = "connected"
+
+
+async def _expire(key: str, manager) -> None:
+    await asyncio.sleep(config.QR_FLOW_TTL_SECONDS)
+    flow = _flows.get(key)
+    if flow is None:
+        return
+    # Ishga tushirish o'rtasida uzib qo'ymaymiz.
+    while flow.status == "activating" or flow.checking_password:
+        await asyncio.sleep(1)
+    if flow.status == "connected" and not flow.collected:
+        await asyncio.sleep(config.QR_COLLECT_GRACE_SECONDS)
+    _flows.pop(key, None)
+
+    if flow.status == "connected":
+        if not flow.collected:
+            # Ilova ulanganini bilmay qoldi - egasi bilmagan seans ishlab
+            # turmasligi kerak.
+            await manager.disconnect_if_token(
+                flow.user_key, session_store.hash_token(flow.api_token))
+        return
+    if flow.task is not None and not flow.task.done():
+        flow.task.cancel()
+    await _discard_client(flow.client)
+
+
+async def poll(user_key: str, flow_secret: str) -> dict:
+    flow = _find(user_key, flow_secret)
+    if flow is None:
+        return {"status": "error", "message": _EXPIRED}
+    if flow.status == "connected":
+        # Javob yo'qolsa ilova qayta so'rashi mumkin - oqim muddati
+        # tugaguncha shu token qaytariladi.
+        flow.collected = True
+        return {"status": "connected", "api_token": flow.api_token}
+    if flow.status == "error":
+        return {"status": "error", "message": flow.message or "Nomaʼlum xatolik"}
+    if flow.status == "password_required":
+        return {"status": "password_required"}
+    return {"status": "waiting"}
+
+
+async def submit_password(user_key: str, flow_secret: str, password: str, manager) -> dict:
+    """2FA yoqilgan akkauntlar uchun. Natija poll() orqali kuzatiladi."""
+    flow = _find(user_key, flow_secret)
+    if flow is None:
+        return {"status": "error", "message": _EXPIRED}
+    if flow.status != "password_required" or flow.checking_password:
+        return {"status": "error", "message": "Hozir parol kutilmayapti."}
+    if flow.password_attempts >= config.MAX_PASSWORD_ATTEMPTS:
+        return {"status": "error", "message": "Urinishlar tugadi. Ulanishni qaytadan boshlang."}
+    flow.password_attempts += 1
+    flow.checking_password = True
+    try:
+        await flow.client.sign_in(password=password)
+    except errors.PasswordHashInvalidError:
+        return {
+            "status": "error",
+            "message": "Parol noto'g'ri.",
+            "retry": flow.password_attempts < config.MAX_PASSWORD_ATTEMPTS,
+        }
+    except errors.FloodWaitError as e:
+        return {"status": "error", "message": "Juda ko'p urinish. %d soniya kuting." % e.seconds}
+    except Exception:
+        log.exception("qr password sign-in failed for %s", user_key)
+        return {"status": "error", "message": "Parolni tekshirib bo'lmadi. Qaytadan urinib ko'ring."}
+    else:
+        flow.status = "activating"
+        flow.task = asyncio.create_task(_activate(flow, manager))
+        return {"status": "ok"}
+    finally:
+        flow.checking_password = False

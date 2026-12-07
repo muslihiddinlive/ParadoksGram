@@ -13,20 +13,18 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Foydalanuvchi sozlamalardan "media bazasi"ni yoqqanda ishga tushadi.
+ * "Media bazasi": server akkauntga alohida seans bilan kirib, kiruvchi
+ * xabarlarni tanlangan chatga nusxalaydi (qurilma o'chiq bo'lsa ham).
  *
- * XAVFSIZ OQIM: bu klass ilovaning JONLI auth_key'ini hech qachon
- * backend'ga yubormaydi (avvalgi usul shunday edi va real foydalanishda
- * Telegram buni "sessiya o'g'irlash" deb baholab, foydalanuvchi
- * sessiyasini bekor qilib qo'yganini aniqladik). Buning o'rniga
- * Telegramning rasmiy "QR orqali kirish" mexanizmidan foydalaniladi:
- * backend o'zining mustaqil tokenini so'raydi (/sessions/qr/start),
- * ilova O'ZINING mavjud, allaqachon avtorizatsiyadan o'tgan sessiyasi
- * orqali shu tokenni auth.acceptLoginToken bilan tasdiqlaydi, so'ng
- * ilova /sessions/qr/poll'ni tez-tez (hech qachon uzoq bloklamaydigan)
- * so'rovlar bilan chaqirib, tasdiqlanganini bilib oladi. Natijada
- * backend o'zining to'liq mustaqil sessiyasiga ega bo'ladi - bu
- * Sozlamalar -> Qurilmalarda alohida sessiya sifatida ko'rinadi.
+ * Ulanish Telegramning rasmiy "QR orqali kirish" mexanizmi bilan bo'ladi:
+ * ilovaning jonli auth_key'i serverga HECH QACHON yuborilmaydi. Server
+ * /sessions/qr/start da QR token va shu urinishga tegishli flow_secret
+ * beradi, ilova tokenni o'z sessiyasi orqali auth.acceptLoginToken bilan
+ * tasdiqlaydi va /sessions/qr/poll orqali natijani kutadi. Muvaffaqiyatda
+ * server api_token beradi; undan keyingi barcha so'rovlar shu token bilan
+ * ("Authorization: Bearer") yuboriladi.
+ *
+ * Holat har bir Telegram akkaunt uchun alohida saqlanadi (user id bo'yicha).
  */
 public class MediaBackupController {
 
@@ -36,13 +34,24 @@ public class MediaBackupController {
         /** Akkauntda bulutli parol (2FA) yoqilgan bo'lsa - parol so'rash kerak. */
         default void onPasswordRequired() {
         }
+        /** Parol noto'g'ri, lekin qayta urinish mumkin. */
+        default void onPasswordRejected(String message) {
+            onError(message);
+        }
     }
 
+    public interface StatusCallback {
+        /** state: connected | reconnecting | target_unavailable | revoked | disconnected */
+        void onStatus(String state, String error);
+        void onError(String message);
+    }
+
+    /** Server manzili. Faqat https. */
     private static final String BACKEND_URL = "https://paradoksgram.onrender.com";
 
     private static final String PREFS_NAME = "mediabackup";
-    private static final String KEY_ENABLED = "enabled";
-    private static final String KEY_TARGET_CHAT_ID = "target_chat_id";
+    private static final String KEY_TOKEN = "token_";
+    private static final String KEY_TARGET = "target_";
 
     private static volatile MediaBackupController instance;
 
@@ -57,133 +66,335 @@ public class MediaBackupController {
         return instance;
     }
 
+    public static String getServerHost() {
+        try {
+            return new URL(BACKEND_URL).getHost();
+        } catch (Exception e) {
+            return BACKEND_URL;
+        }
+    }
+
     private SharedPreferences prefs() {
-        return ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE);
+        SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, android.content.Context.MODE_PRIVATE);
+        if (prefs.contains("enabled") || prefs.contains("target_chat_id")) {
+            // Eski (tokensiz, barcha akkauntlar uchun umumiy) holat: server uni endi
+            // tanimaydi. Foydalanuvchi qayta ulanishi kerak.
+            prefs.edit().remove("enabled").remove("target_chat_id").apply();
+        }
+        return prefs;
     }
 
-    public boolean isEnabled() {
-        return prefs().getBoolean(KEY_ENABLED, false);
+    private static long userIdOf(int account) {
+        return UserConfig.getInstance(account).getClientUserId();
     }
 
-    public long getTargetChatId() {
-        return prefs().getLong(KEY_TARGET_CHAT_ID, 0);
+    private String tokenOf(long userId) {
+        return prefs().getString(KEY_TOKEN + userId, null);
     }
 
-    // Joriy pending ulanish - parol so'ralsa, keyinroq submitQrPassword'ga kerak bo'ladi.
-    private volatile int pendingAccount;
-    private volatile long pendingTargetChatId;
+    /** Shu akkaunt uchun media bazasi ulanganmi (qurilmadagi yozuv bo'yicha). */
+    public boolean isEnabled(int account) {
+        long userId = userIdOf(account);
+        return userId != 0 && tokenOf(userId) != null;
+    }
+
+    /** Ulanish paytida tanlangan chat (dialogId), yo'q bo'lsa 0. */
+    public long getTargetChatId(int account) {
+        return prefs().getLong(KEY_TARGET + userIdOf(account), 0);
+    }
+
+    private void saveConnection(long userId, String token, long dialogId) {
+        prefs().edit().putString(KEY_TOKEN + userId, token).putLong(KEY_TARGET + userId, dialogId).apply();
+    }
+
+    /** Faqat qurilmadagi yozuvni o'chiradi (serverga tegmaydi). */
+    public void forgetLocally(int account) {
+        long userId = userIdOf(account);
+        prefs().edit().remove(KEY_TOKEN + userId).remove(KEY_TARGET + userId).apply();
+    }
 
     /**
-     * Foydalanuvchi ikki marta tasdiqlagandan KEYIN chaqiriladi.
-     * targetChatId - foydalanuvchi o'zi tanlagan, media saqlanadigan chat/kanal.
-     *
-     * Jonli auth_key'ga HECH QACHON tegilmaydi - Telegramning rasmiy
-     * "QR orqali kirish" oqimi ishlatiladi (sinf tavsifiga qarang).
+     * Android dialogId'sini serverga (Telethon) mos "marked" ID ga o'giradi:
+     * kanal/superguruh -100... ko'rinishida bo'lishi shart. 0 - chat topilmadi.
      */
-    public void connectViaQr(int currentAccount, long targetChatId, Callback callback) {
-        long userId = UserConfig.getInstance(currentAccount).getClientUserId();
-        pendingAccount = currentAccount;
-        pendingTargetChatId = targetChatId;
+    public static long toServerChatId(int account, long dialogId) {
+        if (dialogId >= 0) {
+            return dialogId;
+        }
+        TLRPC.Chat chat = MessagesController.getInstance(account).getChat(-dialogId);
+        if (chat == null) {
+            return 0;
+        }
+        return ChatObject.isChannel(chat) ? -1000000000000L + dialogId : dialogId;
+    }
+
+    // ---- ulanish ----
+
+    private static final class Flow {
+        final int account;
+        final long userId;
+        final long dialogId;
+        final String secret;
+
+        Flow(int account, long userId, long dialogId, String secret) {
+            this.account = account;
+            this.userId = userId;
+            this.dialogId = dialogId;
+            this.secret = secret;
+        }
+    }
+
+    private volatile Flow flow;
+    private volatile boolean connecting;
+
+    /**
+     * Foydalanuvchi roziligini aniq tasdiqlagandan KEYIN chaqiriladi.
+     * dialogId - foydalanuvchi tanlagan nusxa saqlanadigan chat.
+     */
+    public void connectViaQr(int account, long dialogId, Callback callback) {
+        long userId = userIdOf(account);
+        long serverChatId = toServerChatId(account, dialogId);
+        if (userId == 0) {
+            notifyResult(callback, "Akkaunt topilmadi.");
+            return;
+        }
+        if (serverChatId == 0) {
+            notifyResult(callback, "Tanlangan chat ma'lumoti topilmadi. Chatni bir marta oching va qayta urinib ko'ring.");
+            return;
+        }
+        if (connecting) {
+            notifyResult(callback, "Ulanish allaqachon davom etyapti.");
+            return;
+        }
+        connecting = true;
 
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 JSONObject startBody = new JSONObject();
                 startBody.put("user_key", String.valueOf(userId));
-                startBody.put("target_chat_id", targetChatId);
+                startBody.put("target_chat_id", serverChatId);
 
-                Response startResponse = postJson("/sessions/qr/start", startBody);
+                Response startResponse = request("POST", "/sessions/qr/start", startBody, null);
                 if (startResponse.code != 200) {
-                    notifyResult(callback, extractMessage(startResponse.body, startResponse.code));
+                    finish(callback, extractMessage(startResponse.body, startResponse.code));
                     return;
                 }
                 JSONObject startJson = new JSONObject(startResponse.body);
-                String tokenB64 = startJson.getString("token");
-                byte[] tokenBytes = Base64.decode(tokenB64, Base64.URL_SAFE | Base64.NO_WRAP);
+                byte[] tokenBytes = Base64.decode(startJson.getString("token"), Base64.URL_SAFE | Base64.NO_WRAP);
+                String flowSecret = startJson.optString("flow_secret", "");
+                if (flowSecret.isEmpty()) {
+                    finish(callback, "Server eski versiyada. Server yangilangach urinib ko'ring.");
+                    return;
+                }
+                flow = new Flow(account, userId, dialogId, flowSecret);
 
                 TLRPC.TL_auth_acceptLoginToken req = new TLRPC.TL_auth_acceptLoginToken();
                 req.token = tokenBytes;
-                ConnectionsManager.getInstance(currentAccount).sendRequest(req, (response, error) -> {
+                ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
                     if (error != null) {
-                        notifyResult(callback, "Tasdiqlashda xatolik: " + error.text);
+                        finish(callback, "Telegram tasdiqlashni rad etdi: " + error.text);
                         return;
                     }
-                    // response - TL_authorization (yoki shunga o'xshash) bo'lishi kerak;
-                    // uning mazmuni muhim emas, muhimi backend o'z tomonidan tasdiqni ko'rishi.
-                    pollQr(userId, callback, 0);
+                    pollQr(flow, callback, 0, 0);
                 });
             } catch (Exception e) {
                 FileLog.e(e);
-                notifyResult(callback, "Ulanishda xatolik: " + e.getMessage());
+                finish(callback, "Ulanishda xatolik: " + e.getMessage());
             }
         });
     }
 
-    private static final int QR_POLL_MAX_ATTEMPTS = 20;      // ~30 soniya
+    private static final int QR_POLL_MAX_ATTEMPTS = 60;      // ~90 soniya
+    private static final int QR_POLL_MAX_NETWORK_ERRORS = 4;
     private static final long QR_POLL_INTERVAL_MS = 1500;
 
-    /**
-     * Backend hech qachon uzoq bloklamaydi (/sessions/qr/poll darhol
-     * qaytadi) - shuning uchun tasdiqlanishini bilish uchun BU YERDA,
-     * mijoz tomonida, qisqa so'rovlar bilan tez-tez so'raymiz. Bu
-     * avvalgi "bitta uzun so'rov" usuliga nisbatan ham tezroq sezilib,
-     * ham mobil tarmoq uzilishlariga chidamli.
-     */
-    private void pollQr(long userId, Callback callback, int attempt) {
+    /** Server hech qachon uzoq bloklamaydi: qisqa so'rovlar bilan natijani kutamiz. */
+    private void pollQr(Flow current, Callback callback, int attempt, int networkErrors) {
         Utilities.globalQueue.postRunnable(() -> {
+            if (current == null || flow != current) {
+                return; // yangi urinish boshlangan
+            }
             try {
                 JSONObject body = new JSONObject();
-                body.put("user_key", String.valueOf(userId));
-                Response response = postJson("/sessions/qr/poll", body);
+                body.put("user_key", String.valueOf(current.userId));
+                body.put("flow_secret", current.secret);
+                Response response = request("POST", "/sessions/qr/poll", body, null);
                 String status = parseStatus(response.body);
 
                 if ("connected".equals(status)) {
-                    SharedPreferences.Editor editor = prefs().edit();
-                    editor.putBoolean(KEY_ENABLED, true);
-                    editor.putLong(KEY_TARGET_CHAT_ID, pendingTargetChatId);
-                    editor.apply();
-                    notifyResult(callback, null);
+                    String token = new JSONObject(response.body).optString("api_token", "");
+                    if (token.isEmpty()) {
+                        finish(callback, "Server kalit bermadi. Server yangilangach urinib ko'ring.");
+                        return;
+                    }
+                    saveConnection(current.userId, token, current.dialogId);
+                    finish(callback, null);
                 } else if ("password_required".equals(status)) {
+                    connecting = false;
                     if (callback != null) {
                         AndroidUtilities.runOnUIThread(callback::onPasswordRequired);
                     }
                 } else if ("waiting".equals(status)) {
                     if (attempt + 1 >= QR_POLL_MAX_ATTEMPTS) {
-                        notifyResult(callback, "Tasdiqlash vaqti tugadi. Qaytadan urinib ko'ring.");
+                        finish(callback, "Tasdiqlash vaqti tugadi. Qaytadan urinib ko'ring.");
                         return;
                     }
-                    Utilities.globalQueue.postRunnable(() -> pollQr(userId, callback, attempt + 1), QR_POLL_INTERVAL_MS);
+                    Utilities.globalQueue.postRunnable(() -> pollQr(current, callback, attempt + 1, 0), QR_POLL_INTERVAL_MS);
                 } else {
-                    notifyResult(callback, extractMessage(response.body, response.code));
+                    finish(callback, extractMessage(response.body, response.code));
                 }
             } catch (Exception e) {
                 FileLog.e(e);
-                notifyResult(callback, "Holatni tekshirishda xatolik: " + e.getMessage());
+                if (networkErrors + 1 < QR_POLL_MAX_NETWORK_ERRORS && attempt + 1 < QR_POLL_MAX_ATTEMPTS) {
+                    // Vaqtinchalik tarmoq uzilishi ulanishni bekor qilmasin.
+                    Utilities.globalQueue.postRunnable(() -> pollQr(current, callback, attempt + 1, networkErrors + 1), QR_POLL_INTERVAL_MS);
+                } else {
+                    finish(callback, "Serverdan javob olib bo'lmadi: " + e.getMessage());
+                }
             }
         });
     }
 
-    /** Akkauntda 2FA (bulutli parol) yoqilgan bo'lsa, callback.onPasswordRequired() dan keyin chaqiriladi. */
+    /** callback.onPasswordRequired() dan keyin chaqiriladi. */
     public void submitQrPassword(String password, Callback callback) {
-        int currentAccount = pendingAccount;
-        long userId = UserConfig.getInstance(currentAccount).getClientUserId();
+        Flow current = flow;
+        if (current == null) {
+            notifyResult(callback, "Ulanish urinishi topilmadi. Qaytadan boshlang.");
+            return;
+        }
+        connecting = true;
         Utilities.globalQueue.postRunnable(() -> {
             try {
                 JSONObject body = new JSONObject();
-                body.put("user_key", String.valueOf(userId));
+                body.put("user_key", String.valueOf(current.userId));
+                body.put("flow_secret", current.secret);
                 body.put("password", password);
-                Response response = postJson("/sessions/qr/password", body);
-                String status = parseStatus(response.body);
-                if (response.code == 200 && "ok".equals(status)) {
-                    // Parol qabul qilindi - endi "connected" bo'lishini kutib pollashni davom ettiramiz.
-                    pollQr(userId, callback, 0);
+                Response response = request("POST", "/sessions/qr/password", body, null);
+                if (response.code == 200 && "ok".equals(parseStatus(response.body))) {
+                    pollQr(current, callback, 0, 0);
+                    return;
+                }
+                String message = extractMessage(response.body, response.code);
+                boolean retry = false;
+                try {
+                    retry = new JSONObject(response.body).optBoolean("retry", false);
+                } catch (Exception ignore) {
+                }
+                if (retry) {
+                    connecting = false;
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (callback != null) {
+                            callback.onPasswordRejected(message);
+                        }
+                    });
+                } else {
+                    finish(callback, message);
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                finish(callback, "Parolni yuborishda xatolik: " + e.getMessage());
+            }
+        });
+    }
+
+    // ---- uzish va holat ----
+
+    /**
+     * Serverga seansni bekor qilishni buyuradi. Server javob bermasa,
+     * qurilmadagi yozuv O'CHIRILMAYDI (onError) - foydalanuvchi forgetLocally()
+     * ni alohida tanlashi mumkin.
+     */
+    public void disable(int account, Callback callback) {
+        long userId = userIdOf(account);
+        String token = tokenOf(userId);
+        if (token == null) {
+            forgetLocally(account);
+            notifyResult(callback, null);
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                Response response = request("POST", "/sessions/" + userId + "/disconnect", new JSONObject(), token);
+                if (response.code == 200 || response.code == 401) {
+                    // 401: server bu ulanishni allaqachon tanimaydi - qurilmada ham o'chiramiz.
+                    forgetLocally(account);
+                    notifyResult(callback, null);
                 } else {
                     notifyResult(callback, extractMessage(response.body, response.code));
                 }
             } catch (Exception e) {
                 FileLog.e(e);
-                notifyResult(callback, "Parolni yuborishda xatolik: " + e.getMessage());
+                notifyResult(callback, "Serverga ulanib bo'lmadi: " + e.getMessage());
             }
         });
+    }
+
+    /** Serverdagi haqiqiy holatni so'raydi. Server tanimasa, qurilmadagi yozuv ham o'chiriladi. */
+    public void refreshStatus(int account, StatusCallback callback) {
+        long userId = userIdOf(account);
+        String token = tokenOf(userId);
+        if (token == null) {
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                Response response = request("GET", "/sessions/" + userId + "/status", null, token);
+                if (response.code == 401) {
+                    forgetLocally(account);
+                    AndroidUtilities.runOnUIThread(() -> callback.onStatus("disconnected", null));
+                } else if (response.code == 200) {
+                    JSONObject json = new JSONObject(response.body);
+                    String state = json.optString("state", "disconnected");
+                    String error = json.isNull("error") ? null : json.optString("error", null);
+                    AndroidUtilities.runOnUIThread(() -> callback.onStatus(state, error));
+                } else {
+                    AndroidUtilities.runOnUIThread(() -> callback.onError(extractMessage(response.body, response.code)));
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                AndroidUtilities.runOnUIThread(() -> callback.onError("Serverga ulanib bo'lmadi"));
+            }
+        });
+    }
+
+    /** Backup chat o'zgargach serverni xabardor qiladi. */
+    public void updateTarget(int account, long dialogId, Callback callback) {
+        long userId = userIdOf(account);
+        String token = tokenOf(userId);
+        long serverChatId = toServerChatId(account, dialogId);
+        if (token == null || serverChatId == 0) {
+            notifyResult(callback, token == null ? null : "Tanlangan chat topilmadi.");
+            return;
+        }
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("target_chat_id", serverChatId);
+                Response response = request("POST", "/sessions/" + userId + "/target", body, token);
+                if (response.code == 200) {
+                    prefs().edit().putLong(KEY_TARGET + userId, dialogId).apply();
+                    notifyResult(callback, null);
+                } else if (response.code == 401) {
+                    forgetLocally(account);
+                    notifyResult(callback, "Ulanish uzilgan. Qaytadan ulaning.");
+                } else {
+                    notifyResult(callback, extractMessage(response.body, response.code));
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                notifyResult(callback, "Serverga ulanib bo'lmadi: " + e.getMessage());
+            }
+        });
+    }
+
+    // ---- yordamchilar ----
+
+    private void finish(Callback callback, String error) {
+        connecting = false;
+        if (error != null) {
+            flow = null;
+        }
+        notifyResult(callback, error);
     }
 
     private static String parseStatus(String body) {
@@ -192,26 +403,6 @@ public class MediaBackupController {
         } catch (Exception e) {
             return "";
         }
-    }
-
-    public void disable(int currentAccount, Callback callback) {
-        long userId = UserConfig.getInstance(currentAccount).getClientUserId();
-        Utilities.globalQueue.postRunnable(() -> {
-            try {
-                Response response = postJson("/sessions/" + userId + "/disconnect", new JSONObject());
-                if (response.code == 200) {
-                    SharedPreferences.Editor editor = prefs().edit();
-                    editor.putBoolean(KEY_ENABLED, false);
-                    editor.apply();
-                    notifyResult(callback, null);
-                } else {
-                    notifyResult(callback, extractMessage(response.body, response.code));
-                }
-            } catch (Exception e) {
-                FileLog.e(e);
-                notifyResult(callback, "Uzishda xatolik: " + e.getMessage());
-            }
-        });
     }
 
     private void notifyResult(Callback callback, String error) {
@@ -237,24 +428,31 @@ public class MediaBackupController {
         }
     }
 
-    private Response postJson(String path, JSONObject body) throws Exception {
+    private Response request(String method, String path, JSONObject body, String bearerToken) throws Exception {
+        if (!BACKEND_URL.startsWith("https://")) {
+            throw new IllegalStateException("Server manzili https bo'lishi shart");
+        }
         URL url = new URL(BACKEND_URL + path);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         try {
-            connection.setRequestMethod("POST");
+            connection.setRequestMethod(method);
             connection.setConnectTimeout(10000);
             connection.setReadTimeout(15000);
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-
-            byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
-            try (OutputStream os = connection.getOutputStream()) {
-                os.write(data);
+            connection.setInstanceFollowRedirects(false);
+            if (bearerToken != null) {
+                connection.setRequestProperty("Authorization", "Bearer " + bearerToken);
+            }
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+                byte[] data = body.toString().getBytes(StandardCharsets.UTF_8);
+                try (OutputStream os = connection.getOutputStream()) {
+                    os.write(data);
+                }
             }
             int code = connection.getResponseCode();
             java.io.InputStream stream = code >= 400 ? connection.getErrorStream() : connection.getInputStream();
-            String text = readStream(stream);
-            return new Response(code, text);
+            return new Response(code, readStream(stream));
         } finally {
             connection.disconnect();
         }
@@ -282,7 +480,7 @@ public class MediaBackupController {
         }
     }
 
-    /** Backend javobidagi {"message": "..."} qiymatini, bo'lmasa xom matnni qaytaradi. */
+    /** Server javobidagi {"message": "..."} qiymatini, bo'lmasa kod bo'yicha umumiy matn qaytaradi. */
     private static String extractMessage(String body, int code) {
         if (body != null && !body.isEmpty()) {
             try {
@@ -292,8 +490,7 @@ public class MediaBackupController {
                 }
             } catch (Exception ignore) {
             }
-            return body;
         }
-        return "Backend xato qaytardi (kod: " + code + ")";
+        return "Server xato qaytardi (kod: " + code + ")";
     }
 }

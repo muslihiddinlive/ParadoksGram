@@ -23,7 +23,7 @@ ENCRYPT_KEY = os.environ["SESSION_ENCRYPT_KEY"]
 PORT = int(os.environ.get("PORT", 8080))
 
 # Sessiyalar saqlanadigan fayl (DIQQAT: Render free diskida restart/redeploy'da
-# bu fayl o'chib ketadi - pastdagi README'dagi eslatmaga qarang)
+# bu fayl o'chib ketadi - README'dagi eslatmaga qarang)
 SESSIONS_FILE = os.environ.get("SESSIONS_FILE", "sessions.json")
 
 # "Manba xabar -> backup nusxa" moslashtirish xaritasi saqlanadigan fayl
@@ -49,15 +49,25 @@ MAX_EDITED_MESSAGES_PER_USER = int(
     os.environ.get("MAX_EDITED_MESSAGES_PER_USER", "20000")
 )
 
-# Har necha soniyada "offline" statusni qayta tasdiqlab turish kerak
+# Har necha soniyada "offline" statusni qayta tasdiqlab turish kerak (shu
+# bilan birga ulanish tirikligi ham tekshiriladi)
 STATUS_REFRESH_SECONDS = int(os.environ.get("STATUS_REFRESH_SECONDS", "50"))
 
-# XAVFSIZLIK: bu faqat ESKI /sessions/register endpointiga tegishli -
-# u foydalanuvchining JONLI auth_key'ini shu backend'ga nusxalab, boshqa
-# api_id/api_hash bilan PARALEL ulanar edi. Telegram buni amalda "sessiya
-# o'g'irlash" urinishi deb baholab, o'sha auth_key'ni butunlay bekor qilib
-# qo'ygani (foydalanuvchi ParadoksGram'dan chiqarib yuborilishi, Secret
-# Chat'lari yo'qolishi bilan) kuzatildi - shu sabab bu ESKI yo'l doimiy
-# o'chirilgan. Yangi, xavfsiz oqim (qr_login.py, auth.exportLoginToken/
-# auth.acceptLoginToken orqali) bu bayroqqa bog'liq emas va doim ishlaydi.
-MEDIA_BACKUP_DISABLED = os.environ.get("MEDIA_BACKUP_ENABLE_UNSAFE") != "1"
+# Yuborish navbati (flood-wait paytida xabarlar shu yerda kutadi)
+MAX_QUEUE = int(os.environ.get("MAX_QUEUE", "2000"))
+MAX_SEND_ATTEMPTS = int(os.environ.get("MAX_SEND_ATTEMPTS", "5"))
+
+# QR-login oqimi: yashash muddati va bir vaqtdagi tugallanmagan oqimlar soni
+QR_FLOW_TTL_SECONDS = int(os.environ.get("QR_FLOW_TTL_SECONDS", "180"))
+# Ulanish tayyor bo'lgach, ilova kalitni (api_token) olib ketishi uchun muhlat.
+QR_COLLECT_GRACE_SECONDS = int(os.environ.get("QR_COLLECT_GRACE_SECONDS", "60"))
+MAX_PENDING_FLOWS = int(os.environ.get("MAX_PENDING_FLOWS", "20"))
+MAX_PASSWORD_ATTEMPTS = int(os.environ.get("MAX_PASSWORD_ATTEMPTS", "5"))
+
+# Ixtiyoriy: server faqat shu Telegram ID'larga xizmat qilsin (vergul bilan).
+# Bo'sh bo'lsa - hamma ulana oladi.
+ALLOWED_USER_IDS = frozenset(
+    part.strip()
+    for part in os.environ.get("ALLOWED_USER_IDS", "").split(",")
+    if part.strip()
+)

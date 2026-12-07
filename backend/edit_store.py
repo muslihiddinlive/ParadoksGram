@@ -48,6 +48,7 @@ def _load_raw() -> dict:
 
 
 def _save_raw(data: dict) -> None:
+    os.makedirs(os.path.dirname(os.path.abspath(config.EDITS_FILE)), exist_ok=True)
     tmp_path = config.EDITS_FILE + ".tmp"
     with open(tmp_path, "w", encoding="utf-8") as f:
         json.dump(data, f)

@@ -1,7 +1,6 @@
 # ParadoksGram Media Backend
 
-Foydalanuvchi sozlamalardan "media bazasi"ni ulaganda va forward
-toggle'ini ikki marta tasdiqlaganda ishga tushadigan server: foydalanuvchi
+Foydalanuvchi sozlamalardan "media bazasi"ni ulab, roziligini tasdiqlaganda ishga tushadigan server: foydalanuvchi
 nomidan (userbot sifatida) kiradigan Telegram sessiyasi orqali yangi
 xabarlarni (MEDIALI HAM, ODDIY MATNLI HAM) avtomatik forward qiladi,
 qurilma o'chiq bo'lsa ham. Shu bilan birga akkauntning "online"/"last
@@ -57,51 +56,56 @@ saqlaydi.
 
 ## API
 
-Foydalanuvchi ilovada allaqachon login qilgan — backend qayta login,
-SMS kod yoki boshqa tasdiqlash so'ramaydi. Ilova sozlamalardan "media
-bazasi"ni yoqqanda, o'zining mavjud MTProto sessiyasidan kerakli
-qiymatlarni (`dc_id`, `auth_key`) olib, bir marta shu endpoint'ga
-jo'natadi:
+Ulanish Telegramning rasmiy "QR orqali kirish" mexanizmi bilan bo'ladi.
+Ilovaning jonli `auth_key`'i serverga yuborilmaydi: server o'zining
+mustaqil seansini oladi (Sozlamalar → Qurilmalar'da "ParadoksGram Media
+Backup" nomi bilan ko'rinadi).
 
-- `GET /` — health check (UptimeRobot shu yerga ping qiladi)
-- `POST /sessions/register`
-  ```json
-  {
-    "user_key": "<telegram user_id>",
-    "dc_id": 2,
-    "auth_key": "<256 baytli auth_key, base64>",
-    "server_address": "<ilova ulangan DC manzili, ixtiyoriy>",
-    "port": 443,
-    "target_chat_id": -100123456789
-  }
-  ```
-  — mavjud sessiyadan Telethon session yasaydi, saqlaydi va forward'ni
-  ishga tushiradi. `server_address`/`port` berilmasa, standart ommaviy
-  DC manzillaridan foydalaniladi (`telethon_session.py`ga qarang) —
-  lekin ilova o'zi ulangan manzilni yuborishi tavsiya etiladi, bu eng
-  ishonchli variant.
-- `POST /sessions/{user_key}/target` `{"target_chat_id": -100...}` —
-  forward manzilini o'zgartiradi
-- `GET /sessions/{user_key}/status` — ulanganmi yo'qmi
-- `POST /sessions/{user_key}/disconnect` — forward'ni to'xtatadi va
-  sessiyani o'chiradi (ilovadagi toggle o'chirilganda chaqiriladi); shu
-  bilan birga o'sha foydalanuvchining serverdagi "manba -> nusxa"
-  xaritasi (`copies.json`dagi yozuvlari) ham o'chiriladi
-- `GET /sessions/{user_key}/copy?chat_id=<manba chat>&msg_id=<manba xabar>`
-  — o'sha manba xabarning backup chatdagi nusxasini qaytaradi:
-  ```json
-  {"found": true, "target_chat_id": -100123456789, "copy_msg_id": 4521}
-  ```
-  yoki topilmasa `{"found": false}`. Klient bu javob bilan
-  `messages.getMessages`/`channels.getMessages` chaqirib, backup
-  chatdagi nusxani (undagi media bilan birga) olib ko'rsatishi mumkin.
+- `GET /` — health check (UptimeRobot)
+- `POST /sessions/qr/start` `{"user_key": "<telegram id>", "target_chat_id": <marked id>}`
+  → `{"token", "flow_secret", "expires_in"}`. `flow_secret` faqat shu
+  ulanish urinishiga tegishli sir.
+- `POST /sessions/qr/poll` `{"user_key", "flow_secret"}` →
+  `waiting | password_required | connected | error`. `connected` bilan
+  birga **`api_token`** qaytadi (bir marta saqlanadi, serverda faqat
+  SHA-256 xeshi turadi).
+- `POST /sessions/qr/password` `{"user_key", "flow_secret", "password"}` —
+  2FA yoqilgan bo'lsa (5 urinish).
 
-### Android (client) tomonida nima kerak
+Quyidagilarning hammasi `Authorization: Bearer <api_token>` talab qiladi;
+token yo'q, noto'g'ri yoki boshqa foydalanuvchiniki bo'lsa — bir xil 401:
 
-Ilova `auth_key`ni (va `dc_id`ni) MTProto ulanishidan olib, base64'ga
-o'girib, HTTPS orqali shu endpoint'ga yuborishi kerak. Bu qism
-TMessagesProj'ning native/MTProto qatlamiga tegadi — xohlasangiz shu
-qismni alohida ko'rib chiqamiz.
+- `GET  /sessions/{user_key}/status` — `{connected, state, error, dropped, target_chat_id}`;
+  `state`: `connected | reconnecting | target_unavailable | revoked | disconnected`
+- `POST /sessions/{user_key}/target` `{"target_chat_id"}` — backup chatni almashtiradi
+  (server chatni topib, unga yozib ko'radi; bo'lmasa 422)
+- `POST /sessions/{user_key}/disconnect` — seansni Telegram'da bekor qiladi
+  va serverdagi hamma ma'lumotni o'chiradi
+- `GET  /sessions/{user_key}/copy?chat_id=&msg_id=` — o'chirilgan xabarning backup nusxasi
+- `GET  /sessions/{user_key}/edits?chat_id=&msg_id=` — tahrirlar tarixi
+
+Qo'shimcha himoyalar:
+
+- QR'ni tasdiqlagan akkaunt ID'si `user_key` bilan mos kelmasa, yangi seans darhol bekor qilinadi.
+- Ulanish "connected" deb faqat server backup chatni topib, unga yozib ko'rgandan keyin e'lon qilinadi.
+- Backup chatga ulanish haqida xabar boradi, akkaunt egasining "Saqlangan xabarlar"iga ham
+  ogohlantirish yoziladi (begona odam o'z chatini ulab qo'ygan bo'lsa, egasi biladi).
+- Forward taqiqlangan (`noforwards`) chatlar va o'z-o'zini yo'q qiladigan media nusxalanmaydi.
+- Ilova tokenni olmasa, ulanish 3 daqiqada o'zi uziladi.
+- `/sessions/register` (jonli `auth_key`ni nusxalash) butunlay olib tashlangan.
+
+Ixtiyoriy muhit o'zgaruvchisi: `ALLOWED_USER_IDS` — vergul bilan Telegram ID'lar;
+berilsa server faqat shularga xizmat qiladi.
+
+**Eski ulanishlar.** Bu versiyadan oldingi yozuvlarda token yo'q; ular ishga
+tushirilmaydi. Foydalanuvchi ilovani yangilab, qayta ulanganda eski seans
+Telegram'da bekor qilinadi.
+
+### Testlar
+
+`pip install pytest` va `python -m pytest backend/tests`. telethon/aiohttp
+o'rnatilmagan bo'lsa soxta modullar ishlatiladi: bu mantiqiy oqimlarni
+tekshiradi, haqiqiy Telegram bilan sinov EMAS.
 
 ## Muhim cheklov: sessiyalar saqlanishi
 
@@ -122,3 +126,13 @@ Productionga chiqishdan oldin buni hal qilish variantlari:
   Render Environment Variables orqali bering.
 - `TG_API_ID`/`TG_API_HASH` ham shu tarzda maxfiy saqlanadi.
 - `sessions.json` `.gitignore`'da — tasodifan commit qilinmaydi.
+
+## Server haqida ochiq aytiladigan narsalar
+
+- Server akkauntingizning to'liq seansiga ega: u kiruvchi barcha xabarlarni
+  ko'radi. 2FA yoqilgan bo'lsa, parol ham bir martalik server orqali o'tadi
+  (saqlanmaydi, logga yozilmaydi).
+- Seans diskda `SESSION_ENCRYPT_KEY` bilan shifrlangan. Persistent Disk bo'lmasa,
+  redeploy'da yo'qoladi (yuqoriga qarang) — `SESSIONS_FILE`, `COPIES_FILE`,
+  `EDITS_FILE` ni diskka yo'naltiring.
+- "Online" holatini yashirish Telegram API shartlariga zid bo'lishi mumkin.

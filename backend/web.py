@@ -1,23 +1,17 @@
-"""ParadoksGram ilovasi shu API orqali foydalanuvchining media-backup
-toggle'ini boshqaradi.
+"""ParadoksGram ilovasi shu API orqali media-backup'ni boshqaradi.
 
-XAVFSIZ OQIM (QR-login, qr_login.py'ga qarang): foydalanuvchi "Media
-bazasiga ulash"ni bosadi -> /sessions/qr/start backend uchun mustaqil
-QR-login tokeni yaratadi (darhol qaytadi) -> ilova O'ZINING mavjud
-sessiyasi orqali auth.acceptLoginToken bilan shu tokenni tasdiqlaydi
-(Telegramning rasmiy "boshqa qurilmani ulash" mexanizmi) -> ilova
-/sessions/qr/poll'ni tez-tez (1-2 soniyada bir) chaqirib, tasdiqlanganini
-so'raydi - BU HECH QACHON uzoq bloklamaydi, shuning uchun mobil tarmoqda
-ham timeout bo'lib qolmaydi. Ilovaning jonli auth_key'i hech qachon
-backend'ga yuborilmaydi.
+Ulanish: /sessions/qr/start -> ilova auth.acceptLoginToken bilan
+tasdiqlaydi -> /sessions/qr/poll (kerak bo'lsa /sessions/qr/password).
+poll "connected" bilan birga api_token qaytaradi.
 
-/sessions/register - ESKI, XAVFSIZ BO'LMAGAN usul (jonli auth_key'ni
-to'g'ridan-to'g'ri nusxalash). Bu real foydalanishda Telegram'ning
-seans-o'g'irlash tekshiruvini ishga tushirib, foydalanuvchi sessiyasini
-bekor qilib qo'yganini aniqladik, shuning uchun doimiy o'chirilgan.
+/sessions/{user_key}/... manzillarining HAMMASI
+"Authorization: Bearer <api_token>" talab qiladi. Ilovaning jonli
+auth_key'i hech qachon serverga yuborilmaydi.
 """
 
+import json
 import logging
+import re
 
 from aiohttp import web
 
@@ -26,116 +20,156 @@ import copy_store
 import edit_store
 import qr_login
 import session_store
+from forwarder import TargetUnavailable
 from manager import SessionManager
-from telethon_session import build_session_string
 
 log = logging.getLogger("web")
 
+_USER_KEY = re.compile(r"[1-9][0-9]{0,19}")
+MAX_BODY_BYTES = 16 * 1024
+
+
+class _ApiError(Exception):
+    def __init__(self, message: str, status: int):
+        super().__init__(message)
+        self.message = message
+        self.status = status
+
+
+def _error(message: str, status: int) -> web.Response:
+    return web.json_response({"status": "error", "message": message}, status=status)
+
+
+async def _read_json(request) -> dict:
+    try:
+        data = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        raise _ApiError("JSON kutilgan edi", 400)
+    if not isinstance(data, dict):
+        raise _ApiError("JSON obyekt kutilgan edi", 400)
+    return data
+
+
+def _user_key(value) -> str:
+    text = str(value) if isinstance(value, (str, int)) else ""
+    if not _USER_KEY.fullmatch(text):
+        raise _ApiError("user_key noto'g'ri", 400)
+    return text
+
+
+def _chat_id(value) -> int:
+    # Desktop (Qt) katta butun sonlarni "-1.001e+12" ko'rinishida yuborishi mumkin.
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 < abs(value) < 2 ** 63:
+        raise _ApiError("target_chat_id noto'g'ri", 400)
+    return value
+
+
+def _secret(data: dict, name: str) -> str:
+    value = data.get(name)
+    if not isinstance(value, str) or not value:
+        raise _ApiError(name + " kerak (ilovani yangilang)", 400)
+    return value
+
+
+def _owner(request) -> str:
+    """Token tekshiruvi. Noma'lum foydalanuvchi va noto'g'ri token bir xil
+    javob oladi."""
+    user_key = request.match_info["user_key"]
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
+    if (not _USER_KEY.fullmatch(user_key)
+            or scheme.lower() != "bearer"
+            or not session_store.check_token(user_key, token.strip())):
+        raise _ApiError("Ruxsat yo'q. Qaytadan ulaning.", 401)
+    return user_key
+
+
+def _message_query(request):
+    try:
+        return int(request.query["chat_id"]), int(request.query["msg_id"])
+    except (KeyError, ValueError):
+        raise _ApiError("chat_id va msg_id (son) kerak", 400)
+
+
+@web.middleware
+async def _errors(request, handler):
+    try:
+        return await handler(request)
+    except _ApiError as e:
+        return _error(e.message, e.status)
+    except web.HTTPException:
+        raise
+    except Exception:
+        # Ichki xato matni tashqariga chiqmaydi.
+        log.exception("request failed: %s %s", request.method, request.path)
+        return _error("Server xatosi", 500)
+
 
 def build_app(manager: SessionManager) -> web.Application:
-    app = web.Application()
+    app = web.Application(middlewares=[_errors], client_max_size=MAX_BODY_BYTES)
     app["manager"] = manager
 
     async def health(request: web.Request) -> web.Response:
         # UptimeRobot shu endpointga ping qiladi
         return web.Response(text="ok")
 
-    async def register_session(request: web.Request) -> web.Response:
-        if config.MEDIA_BACKUP_DISABLED:
-            log.warning("register_session refused: feature disabled (unsafe auth_key sharing)")
-            return web.json_response(
-                {
-                    "status": "error",
-                    "message": "Media bazasi funksiyasi xavfsizlik sababli vaqtincha o'chirilgan (akkount sessiyasi xavf ostida qolishi mumkin edi). Yangilanishni kuting.",
-                },
-                status=503,
-            )
-        try:
-            data = await request.json()
-            user_key = str(data["user_key"])  # masalan Telegram user_id
-            dc_id = int(data["dc_id"])
-            auth_key_b64 = data["auth_key"]  # base64, client o'zida allaqachon bor
-            server_address = data.get("server_address")
-            port = data.get("port")
-            target_chat_id = data.get("target_chat_id")
-
-            session_string = build_session_string(dc_id, auth_key_b64, server_address, port)
-            await request.app["manager"].start_forwarder(user_key, session_string, target_chat_id)
-            session_store.save_session(user_key, session_string, target_chat_id)
-            return web.json_response({"status": "connected"})
-        except Exception as e:
-            log.exception("register_session failed")
-            return web.json_response({"status": "error", "message": str(e)}, status=502)
-
     async def qr_start(request: web.Request) -> web.Response:
+        data = await _read_json(request)
+        user_key = _user_key(data.get("user_key"))
+        if config.ALLOWED_USER_IDS and user_key not in config.ALLOWED_USER_IDS:
+            raise _ApiError("Bu server sizning akkauntingiz uchun yopiq.", 403)
+        target_chat_id = _chat_id(data.get("target_chat_id"))
         try:
-            data = await request.json()
-            user_key = str(data["user_key"])
-            target_chat_id = data.get("target_chat_id")
-            result = await qr_login.start(user_key, target_chat_id)
-            return web.json_response(result)
-        except Exception as e:
-            log.exception("qr_start failed")
-            return web.json_response({"status": "error", "message": str(e)}, status=502)
+            result = await qr_login.start(user_key, target_chat_id, request.app["manager"])
+        except qr_login.TooManyFlows:
+            raise _ApiError("Server band. Birozdan keyin urinib ko'ring.", 429)
+        return web.json_response(result)
 
     async def qr_poll(request: web.Request) -> web.Response:
-        # Hech qachon uzoq bloklamaydi - darhol joriy holatni qaytaradi.
-        try:
-            data = await request.json()
-            user_key = str(data["user_key"])
-            result = await qr_login.poll(user_key, request.app["manager"])
-            status_code = 200 if result.get("status") in ("waiting", "password_required", "connected") else 502
-            return web.json_response(result, status=status_code)
-        except Exception as e:
-            log.exception("qr_poll failed")
-            return web.json_response({"status": "error", "message": str(e)}, status=502)
+        data = await _read_json(request)
+        result = await qr_login.poll(
+            _user_key(data.get("user_key")), _secret(data, "flow_secret"))
+        status_code = 502 if result["status"] == "error" else 200
+        return web.json_response(result, status=status_code)
 
     async def qr_password(request: web.Request) -> web.Response:
-        try:
-            data = await request.json()
-            user_key = str(data["user_key"])
-            password = data["password"]
-            result = await qr_login.submit_password(user_key, password, request.app["manager"])
-            status_code = 200 if result.get("status") == "ok" else 502
-            return web.json_response(result, status=status_code)
-        except Exception as e:
-            log.exception("qr_password failed")
-            return web.json_response({"status": "error", "message": str(e)}, status=502)
+        data = await _read_json(request)
+        result = await qr_login.submit_password(
+            _user_key(data.get("user_key")),
+            _secret(data, "flow_secret"),
+            _secret(data, "password"),
+            request.app["manager"],
+        )
+        status_code = 200 if result["status"] == "ok" else 502
+        return web.json_response(result, status=status_code)
 
     async def set_target(request: web.Request) -> web.Response:
-        user_key = request.match_info["user_key"]
-        data = await request.json()
-        request.app["manager"].set_target(user_key, int(data["target_chat_id"]))
+        user_key = _owner(request)
+        data = await _read_json(request)
+        target_chat_id = _chat_id(data.get("target_chat_id"))
+        try:
+            await request.app["manager"].set_target(user_key, target_chat_id)
+        except KeyError:
+            raise _ApiError("Ulanish faol emas. Qaytadan ulaning.", 409)
+        except TargetUnavailable:
+            raise _ApiError("Server bu chatni topa olmadi yoki unga yoza olmadi.", 422)
         return web.json_response({"status": "updated"})
 
     async def status(request: web.Request) -> web.Response:
-        user_key = request.match_info["user_key"]
-        connected = request.app["manager"].is_connected(user_key)
-        return web.json_response({"connected": connected})
+        user_key = _owner(request)
+        return web.json_response(request.app["manager"].status(user_key))
 
     async def disconnect(request: web.Request) -> web.Response:
         # Foydalanuvchi sozlamalardan toggle'ni o'chirganda shu chaqiriladi
-        user_key = request.match_info["user_key"]
-        await request.app["manager"].stop_forwarder(user_key)
-        session_store.delete_session(user_key)
-        copy_store.delete_user(user_key)
-        edit_store.delete_user(user_key)
-        return web.json_response({"status": "disconnected"})
+        user_key = _owner(request)
+        revoked = await request.app["manager"].disconnect(user_key)
+        return web.json_response({"status": "disconnected", "revoked": bool(revoked)})
 
     async def lookup_copy(request: web.Request) -> web.Response:
-        # Klient (Android/Windows) o'chirilgan/yo'qolgan xabarni tiklash
-        # uchun shu yerdan so'raydi: "bu manba xabarning (chat_id, msg_id)
-        # backup nusxasi qayerda?" - javob serverdagi xaritadan keladi,
-        # shuning uchun boshqa qurilmadan login qilingan bo'lsa ham ishlaydi.
-        user_key = request.match_info["user_key"]
-        try:
-            chat_id = int(request.query["chat_id"])
-            msg_id = int(request.query["msg_id"])
-        except (KeyError, ValueError):
-            return web.json_response(
-                {"status": "error", "message": "chat_id va msg_id (son) kerak"},
-                status=400,
-            )
+        # O'chirilgan xabarning backup chatdagi nusxasi qayerda?
+        user_key = _owner(request)
+        chat_id, msg_id = _message_query(request)
         found = copy_store.get_copy(user_key, chat_id, msg_id)
         if found is None:
             return web.json_response({"found": False})
@@ -145,29 +179,15 @@ def build_app(manager: SessionManager) -> web.Application:
         )
 
     async def lookup_edits(request: web.Request) -> web.Response:
-        # Klient (Android/Windows) bir xabarni ochganda, lokalda tahrir
-        # tarixi topilmasa, shu yerdan so'raydi: "bu (chat_id, msg_id)
-        # tahrirlanganmi, eski/yangi matnlari qanday edi?" - javob
-        # serverdagi 24/7 sessiya ushlab olgan tarixdan keladi, shuning
-        # uchun bu tahrirlash foydalanuvchining qurilmasi o'chiq paytida
-        # sodir bo'lgan bo'lsa ham, va boshqa qurilmadan so'ralsa ham
-        # ishlaydi.
-        user_key = request.match_info["user_key"]
-        try:
-            chat_id = int(request.query["chat_id"])
-            msg_id = int(request.query["msg_id"])
-        except (KeyError, ValueError):
-            return web.json_response(
-                {"status": "error", "message": "chat_id va msg_id (son) kerak"},
-                status=400,
-            )
+        # Qurilma o'chiq paytda bo'lgan tahrirlar tarixi.
+        user_key = _owner(request)
+        chat_id, msg_id = _message_query(request)
         versions = edit_store.get_edits(user_key, chat_id, msg_id)
         if versions is None:
             return web.json_response({"found": False})
         return web.json_response({"found": True, "versions": versions})
 
     app.router.add_get("/", health)
-    app.router.add_post("/sessions/register", register_session)
     app.router.add_post("/sessions/qr/start", qr_start)
     app.router.add_post("/sessions/qr/poll", qr_poll)
     app.router.add_post("/sessions/qr/password", qr_password)
