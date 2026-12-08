@@ -430,15 +430,21 @@ public final class ParadoksMusicVideo {
                 throw new IOException(String.valueOf(worker.error.getMessage()), worker.error);
             }
             {
-                final double total = (System.nanoTime() - startNs) / 1e9;
+                // BUG FIX: ushbu blok tashqarisidagi "total" (yuqorida,
+                // pcm.frames - progress hisob-kitobi uchun) bilan bir xil
+                // metod ichida boshqa ma'noda (sarflangan vaqt, soniyada)
+                // qayta e'lon qilingan edi - Java buni "ichki blokda ham
+                // qayta e'lon qilib bo'lmaydi" deb compile xatosi beradi.
+                // Shu sababli bu yerdagi o'zgaruvchi alohida nomlandi.
+                final double elapsedSec = (System.nanoTime() - startNs) / 1e9;
                 final int fr = Math.max(1, worker.frames);
                 final double draw = worker.drawNs / 1e6 / fr, up = worker.uploadNs / 1e6 / fr, enc = worker.drainNs / 1e6 / fr;
-                final int audioWait = (int) Math.round(100.0 * blockedNs / 1e9 / Math.max(0.001, total));
-                final int videoWait = (int) Math.round(100.0 * worker.idleNs / 1e9 / Math.max(0.001, total));
+                final int audioWait = (int) Math.round(100.0 * blockedNs / 1e9 / Math.max(0.001, elapsedSec));
+                final int videoWait = (int) Math.round(100.0 * worker.idleNs / 1e9 / Math.max(0.001, elapsedSec));
                 String bottleneck = audioWait > 40 ? "video chizish" : videoWait > 40 ? "audio/spektr" : "ikkalasi teng";
                 lastStats = String.format(java.util.Locale.US,
                         "%d kadr, %.0f s | chizish %.1f ms, GPU %.1f ms, kodlash %.1f ms (kadr boshiga) | kutish: audio %d%%, video %d%% | sekinroq: %s",
-                        worker.frames, total, draw, up, enc, audioWait, videoWait, bottleneck);
+                        worker.frames, elapsedSec, draw, up, enc, audioWait, videoWait, bottleneck);
             }
             ok = true;
             return true;
