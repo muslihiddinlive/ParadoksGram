@@ -201,19 +201,6 @@ public final class ParadoksConfig {
         prefs().edit().putString("proxy_feed_status", text == null ? "" : text).apply();
     }
 
-    /** Bedrock server whose status is shown in settings. */
-    public static String mcHost() {
-        return prefs().getString("mc_host", "").trim();
-    }
-
-    public static int mcPort() {
-        return prefs().getInt("mc_port", 19132);
-    }
-
-    public static void setMcServer(String host, int port) {
-        prefs().edit().putString("mc_host", host == null ? "" : host.trim()).putInt("mc_port", port).apply();
-    }
-
     /** Ask before an outgoing call. */
     public static boolean confirmCalls() {
         return prefs().getBoolean("confirm_calls", false);

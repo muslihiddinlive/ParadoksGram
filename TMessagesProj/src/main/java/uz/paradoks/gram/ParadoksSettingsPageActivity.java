@@ -401,39 +401,6 @@ public class ParadoksSettingsPageActivity extends BaseFragment {
                         + "\"Connecting...\" holatida 30 soniya turib qolsa, ro'yxatni yangilab, hammasini tekshiradi va eng tezkoriga ulanadi. "
                         + "\"Holat\" qatoriga bossangiz, hozir yangilab ulanadi.\n\n"
                         + "Faqat ishonchli manbadan foydalaning: proxy server trafikingiz borishini ko'radi (xabar matnlarini emas, ular shifrlangan).");
-                header("Minecraft server");
-                value("Server manzili", () -> ParadoksConfig.mcHost().isEmpty() ? "O'rnatilmagan" : ParadoksConfig.mcHost() + ":" + ParadoksConfig.mcPort(),
-                        () -> showTextDialog("Bedrock server", "Manzil yoki manzil:port (standart port 19132).", "play.example.uz:19132",
-                                ParadoksConfig.mcHost().isEmpty() ? "" : ParadoksConfig.mcHost() + ":" + ParadoksConfig.mcPort(), value -> {
-                                    String text = value.trim();
-                                    int port = 19132;
-                                    int colon = text.lastIndexOf(':');
-                                    if (colon > 0) {
-                                        try {
-                                            port = Integer.parseInt(text.substring(colon + 1).trim());
-                                            text = text.substring(0, colon);
-                                        } catch (NumberFormatException e) {
-                                            toast("Port noto'g'ri");
-                                            return;
-                                        }
-                                    }
-                                    if (port <= 0 || port > 65535) {
-                                        toast("Port noto'g'ri");
-                                        return;
-                                    }
-                                    ParadoksConfig.setMcServer(text, port);
-                                    mcStatusText = null;
-                                    refresh();
-                                }));
-                value("Holat", () -> mcStatusText == null ? "Bosib tekshiring" : mcStatusText, () -> {
-                    mcStatusText = "Tekshirilmoqda...";
-                    refresh();
-                    ParadoksMcStatus.check(text -> {
-                        mcStatusText = text;
-                        refresh();
-                    });
-                });
-                info("Bedrock serveringiz online ekanini, nechta o'yinchi borligini va ping'ini ko'rsatadi. \"Holat\" qatoriga bosganda server'ga bitta UDP so'rov yuboriladi.");
                 header("Jonli efir");
                 check("Jonli efirni yozib olish", ParadoksConfig::recordStreams, ParadoksConfig::setRecordStreams);
                 info("Jonli efirni (Live stream) tomosha qilayotganingizda orqa fonda yozib boradi. Efir tugaganda (yoki 1 daqiqa hech narsa kelmasa) "
@@ -522,8 +489,6 @@ public class ParadoksSettingsPageActivity extends BaseFragment {
     }
 
     // ---------------------------------------------------------------- dialogs
-
-    private String mcStatusText;
 
     private interface StringSet {
         void set(String value);
