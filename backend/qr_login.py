@@ -89,8 +89,10 @@ async def _revoke_client(client) -> None:
 async def start(user_key: str, target_chat_id: int, manager) -> dict:
     """Yangi mustaqil mijoz yaratadi va QR-login tokenini qaytaradi."""
     global _starting
-    pending = sum(1 for f in _flows.values() if f.status != "connected")
-    if pending + _starting >= config.MAX_PENDING_FLOWS:
+    open_flows = [f for f in _flows.values() if f.status != "connected"]
+    if len(open_flows) + _starting >= config.MAX_PENDING_FLOWS:
+        raise TooManyFlows()
+    if sum(1 for f in open_flows if f.user_key == user_key) >= config.MAX_FLOWS_PER_USER:
         raise TooManyFlows()
     _starting += 1
     try:

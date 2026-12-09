@@ -12,6 +12,8 @@ auth_key'i hech qachon serverga yuborilmaydi.
 import json
 import logging
 import re
+import time
+from collections import deque
 
 from aiohttp import web
 
@@ -27,6 +29,34 @@ log = logging.getLogger("web")
 
 _USER_KEY = re.compile(r"[1-9][0-9]{0,19}")
 MAX_BODY_BYTES = 16 * 1024
+
+
+class _RateLimiter:
+    """Bitta kalit (IP) uchun oxirgi daqiqadagi so'rovlar soni."""
+
+    def __init__(self, per_minute: int):
+        self.per_minute = per_minute
+        self._hits = {}
+
+    def allow(self, key: str) -> bool:
+        now = time.monotonic()
+        hits = self._hits.setdefault(key, deque())
+        while hits and now - hits[0] > 60:
+            hits.popleft()
+        if len(hits) >= self.per_minute:
+            return False
+        hits.append(now)
+        if len(self._hits) > 5000:
+            self._hits = {k: v for k, v in self._hits.items() if v and now - v[-1] <= 60}
+        return True
+
+
+def _client_ip(request) -> str:
+    # Render proxy haqiqiy IP'ni X-Forwarded-For oxiriga qo'shadi; boshidagi
+    # qiymatlarni mijozning o'zi yozishi mumkin, shuning uchun oxirgisi olinadi.
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    last = forwarded.split(",")[-1].strip()
+    return last or str(getattr(request, "remote", "") or "unknown")
 
 
 class _ApiError(Exception):
@@ -109,12 +139,15 @@ async def _errors(request, handler):
 def build_app(manager: SessionManager) -> web.Application:
     app = web.Application(middlewares=[_errors], client_max_size=MAX_BODY_BYTES)
     app["manager"] = manager
+    start_limiter = _RateLimiter(config.QR_START_PER_MINUTE)
 
     async def health(request: web.Request) -> web.Response:
         # UptimeRobot shu endpointga ping qiladi
         return web.Response(text="ok")
 
     async def qr_start(request: web.Request) -> web.Response:
+        if not start_limiter.allow(_client_ip(request)):
+            raise _ApiError("Juda ko'p urinish. Bir daqiqadan keyin urinib ko'ring.", 429)
         data = await _read_json(request)
         user_key = _user_key(data.get("user_key"))
         if config.ALLOWED_USER_IDS and user_key not in config.ALLOWED_USER_IDS:

@@ -1,5 +1,6 @@
 import config
 import qr_login
+import web
 import session_store
 from conftest import REAL_SLEEP, FakeClient, FakeQR, call, run, settle
 
@@ -384,4 +385,44 @@ def test_collected_connection_survives_flow_expiry(app, clients, monkeypatch):
         st = await call(app, "GET", "/sessions/111/status", token=r.data["api_token"])
         assert st.data["connected"] is True
         await app["manager"].shutdown()
+    run(go())
+
+
+def test_per_user_flow_limit_does_not_block_other_users(app, clients, monkeypatch):
+    async def go():
+        monkeypatch.setattr(config, "MAX_FLOWS_PER_USER", 2)
+        for _ in range(3):
+            c = FakeClient()
+            c.qr = FakeQR()
+            clients.append(c)
+        body = {"user_key": "111", "target_chat_id": -1}
+        a = await call(app, "POST", "/sessions/qr/start", body, ip="1.1.1.1")
+        b = await call(app, "POST", "/sessions/qr/start", body, ip="2.2.2.2")
+        c = await call(app, "POST", "/sessions/qr/start", body, ip="3.3.3.3")
+        other = await call(app, "POST", "/sessions/qr/start",
+                           {"user_key": "222", "target_chat_id": -1}, ip="3.3.3.3")
+        assert (a.status, b.status, c.status) == (200, 200, 429)
+        assert other.status == 200
+    run(go())
+
+
+def test_start_is_rate_limited_per_ip(app, clients, monkeypatch):
+    async def go():
+        monkeypatch.setattr(config, "QR_START_PER_MINUTE", 2)
+        monkeypatch.setattr(config, "MAX_PENDING_FLOWS", 100)
+        monkeypatch.setattr(config, "MAX_FLOWS_PER_USER", 100)
+        app2 = web.build_app(app["manager"])
+        for _ in range(4):
+            c = FakeClient()
+            c.qr = FakeQR()
+            clients.append(c)
+        body = {"user_key": "111", "target_chat_id": -1}
+        codes = [(await call(app2, "POST", "/sessions/qr/start", body, ip="9.9.9.9")).status
+                 for _ in range(3)]
+        assert codes == [200, 200, 429]
+        # IP'ni boshiga yozib aldab bo'lmaydi: oxirgi qiymat hisoblanadi
+        spoof = await call(app2, "POST", "/sessions/qr/start", body, ip="5.5.5.5, 9.9.9.9")
+        assert spoof.status == 429
+        fresh = await call(app2, "POST", "/sessions/qr/start", body, ip="8.8.8.8")
+        assert fresh.status == 200
     run(go())

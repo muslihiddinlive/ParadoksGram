@@ -240,19 +240,26 @@ public class MediaBackupController {
                         return;
                     }
                     Utilities.globalQueue.postRunnable(() -> pollQr(current, callback, attempt + 1, 0), QR_POLL_INTERVAL_MS);
+                } else if (status.isEmpty() && response.code >= 500) {
+                    // Server uyg'onayotganda proksi HTML xato sahifasini qaytarishi mumkin.
+                    retryPoll(current, callback, attempt, networkErrors, "Server javob bermadi (kod: " + response.code + ")");
                 } else {
                     finish(callback, extractMessage(response.body, response.code));
                 }
             } catch (Exception e) {
                 FileLog.e(e);
-                if (networkErrors + 1 < QR_POLL_MAX_NETWORK_ERRORS && attempt + 1 < QR_POLL_MAX_ATTEMPTS) {
-                    // Vaqtinchalik tarmoq uzilishi ulanishni bekor qilmasin.
-                    Utilities.globalQueue.postRunnable(() -> pollQr(current, callback, attempt + 1, networkErrors + 1), QR_POLL_INTERVAL_MS);
-                } else {
-                    finish(callback, "Serverdan javob olib bo'lmadi: " + e.getMessage());
-                }
+                retryPoll(current, callback, attempt, networkErrors, "Serverdan javob olib bo'lmadi: " + e.getMessage());
             }
         });
+    }
+
+    /** Vaqtinchalik tarmoq yoki server xatosi ulanishni bekor qilmasin. */
+    private void retryPoll(Flow current, Callback callback, int attempt, int networkErrors, String message) {
+        if (networkErrors + 1 < QR_POLL_MAX_NETWORK_ERRORS && attempt + 1 < QR_POLL_MAX_ATTEMPTS) {
+            Utilities.globalQueue.postRunnable(() -> pollQr(current, callback, attempt + 1, networkErrors + 1), QR_POLL_INTERVAL_MS);
+        } else {
+            finish(callback, message);
+        }
     }
 
     /** callback.onPasswordRequired() dan keyin chaqiriladi. */

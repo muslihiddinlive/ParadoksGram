@@ -62,6 +62,10 @@ QR_FLOW_TTL_SECONDS = int(os.environ.get("QR_FLOW_TTL_SECONDS", "180"))
 # Ulanish tayyor bo'lgach, ilova kalitni (api_token) olib ketishi uchun muhlat.
 QR_COLLECT_GRACE_SECONDS = int(os.environ.get("QR_COLLECT_GRACE_SECONDS", "60"))
 MAX_PENDING_FLOWS = int(os.environ.get("MAX_PENDING_FLOWS", "20"))
+# Bitta akkaunt nomidan bir vaqtda ochiq turishi mumkin bo'lgan urinishlar
+MAX_FLOWS_PER_USER = int(os.environ.get("MAX_FLOWS_PER_USER", "3"))
+# Bitta IP'dan daqiqasiga nechta ulanish urinishi boshlanishi mumkin
+QR_START_PER_MINUTE = int(os.environ.get("QR_START_PER_MINUTE", "10"))
 MAX_PASSWORD_ATTEMPTS = int(os.environ.get("MAX_PASSWORD_ATTEMPTS", "5"))
 
 # Ixtiyoriy: server faqat shu Telegram ID'larga xizmat qilsin (vergul bilan).

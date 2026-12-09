@@ -241,6 +241,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "QR_COLLECT_GRACE_SECONDS", 0)
     monkeypatch.setattr(config, "ALLOWED_USER_IDS", frozenset())
     monkeypatch.setattr(config, "MAX_SEND_ATTEMPTS", 3)
+    monkeypatch.setattr(config, "QR_START_PER_MINUTE", 1000)
     monkeypatch.setattr(qr_login, "_flows", {})
     FakeClient.instances.clear()
     # Qayta urinish kutishlari tezlashtiriladi.
@@ -298,6 +299,8 @@ def event(msg, chat_id=500, chat=None):
 
 
 class FakeRequest:
+    remote = "10.0.0.1"
+
     def __init__(self, app, method, path, body=None, headers=None, query=None, match=None, raw=None):
         self.app, self.method, self.path = app, method, path
         self.headers = headers or {}
@@ -311,9 +314,11 @@ class FakeRequest:
         return self._body
 
 
-async def call(app, method, path, body=None, token=None, query=None, raw=None):
+async def call(app, method, path, body=None, token=None, query=None, raw=None, ip=None):
     """Marshrutni middleware bilan birga chaqiradi."""
     headers = {"Authorization": "Bearer " + token} if token else {}
+    if ip:
+        headers["X-Forwarded-For"] = ip
     for route_method, pattern, handler in app.router.routes:
         if route_method != method:
             continue
