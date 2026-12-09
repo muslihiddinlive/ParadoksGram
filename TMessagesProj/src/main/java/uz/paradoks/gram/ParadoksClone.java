@@ -36,9 +36,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Chat clone: creates a new private supergroup named "&lt;original&gt;_clon" on the user's own account and
  * forwards every message (media and files included) of the source chat into it, oldest first.
  *
- * Allowed sources: public groups, public channels and personal (one-to-one) chats.
- * Not allowed: private groups/channels, secret chats and chats with restricted saving/forwarding
- * (Telegram refuses those forwards, and the content protection is respected).
+ * Allowed sources: public AND private groups/channels (as long as the chat lets members forward its messages)
+ * and personal (one-to-one) chats.
+ * Not allowed: secret chats and chats with restricted saving/forwarding ("noforwards"): Telegram refuses those
+ * forwards, and the content protection is respected.
  *
  * Messages are forwarded with their original author shown ("Forwarded from"), up to 100 per request,
  * without artificial pauses between requests and with automatic waiting when Telegram asks for it (FLOOD_WAIT).
@@ -56,6 +57,7 @@ public final class ParadoksClone {
     private static volatile String lastResultText = "";
 
     private static final String HISTORY_KEY = "clone_history";
+    private static final String IDS_KEY = "clone_chat_ids";
     private static final int HISTORY_MAX = 50;
 
     public static boolean isRunning() {
@@ -122,6 +124,12 @@ public final class ParadoksClone {
     public static synchronized boolean isCloneChat(long dialogId) {
         if (cloneIds == null) {
             cloneIds = new java.util.HashSet<>();
+            for (String id : historyPrefs().getStringSet(IDS_KEY, new java.util.HashSet<String>())) {
+                try {
+                    cloneIds.add(Long.parseLong(id));
+                } catch (NumberFormatException ignore) {
+                }
+            }
             for (Record r : history()) {
                 if (r.chatId != 0) {
                     cloneIds.add(-r.chatId);
@@ -163,7 +171,12 @@ public final class ParadoksClone {
             if (cloneIds == null) {
                 isCloneChat(0);
             }
-            cloneIds.add(-record.chatId);
+            if (cloneIds.add(-record.chatId)) {
+                // remembered separately, so removing a clone from the list never lets other features post into its group
+                java.util.HashSet<String> ids = new java.util.HashSet<>(historyPrefs().getStringSet(IDS_KEY, new java.util.HashSet<String>()));
+                ids.add(String.valueOf(-record.chatId));
+                historyPrefs().edit().putStringSet(IDS_KEY, ids).apply();
+            }
         }
         ArrayList<Record> list = history();
         boolean replaced = false;
@@ -210,6 +223,34 @@ public final class ParadoksClone {
         }
     }
 
+    /** Removes one finished clone from the list (the group itself stays in Telegram). The running clone cannot be removed. */
+    public static synchronized void remove(long recordId) {
+        if (running && activeJob != null && activeJob.recordId == recordId) {
+            return;
+        }
+        ArrayList<Record> list = history();
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).id == recordId) {
+                list.remove(i);
+                break;
+            }
+        }
+        writeHistory(list);
+    }
+
+    /** Removes every finished, stopped and failed clone from the list and keeps the running one. */
+    public static synchronized void clearFinished() {
+        ArrayList<Record> list = history();
+        for (int i = list.size() - 1; i >= 0; i--) {
+            Record r = list.get(i);
+            boolean active = running && activeJob != null && activeJob.recordId == r.id;
+            if (!active) {
+                list.remove(i);
+            }
+        }
+        writeHistory(list);
+    }
+
     private static String summaryOf(Result result) {
         if (result.ok) {
             return "Klon tayyor: " + result.forwarded + " ta xabar \"" + result.newTitle + "\" guruhiga o'tdi.";
@@ -219,44 +260,17 @@ public final class ParadoksClone {
         return "Klon xatosi: " + (result.error != null ? result.error : "noma'lum");
     }
 
-    /** Dialog with the list of clones; a tap opens the new group. */
+    /** Opens the "Klonlangan chatlar" screen (running and finished clones in one list). */
     public static void showHistory(BaseFragment fragment) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
-        final ArrayList<Record> list = history();
-        AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity());
-        builder.setTitle("Klonlangan chatlar");
-        if (list.isEmpty()) {
-            builder.setMessage("Hali chat klon qilinmagan. Chat menyusidagi \"Chatni klon qilish\" tugmasi fonda ishlaydi.");
-        } else {
-            CharSequence[] items = new CharSequence[list.size()];
-            for (int i = 0; i < list.size(); i++) {
-                Record r = list.get(i);
-                String status = running && activeJob != null && activeJob.recordId == r.id ? progressText : r.statusText();
-                items[i] = r.source + " -> " + r.title + "\n" + status;
-            }
-            builder.setItems(items, (d, which) -> {
-                long chatId = list.get(which).chatId;
-                if (chatId != 0) {
-                    Bundle args = new Bundle();
-                    args.putLong("chat_id", chatId);
-                    fragment.presentFragment(new ChatActivity(args));
-                }
-            });
-            if (running) {
-                builder.setNeutralButton("To'xtatish", (d, w) -> stopActive());
-            } else {
-                builder.setNeutralButton("Ro'yxatni tozalash", (d, w) -> clearHistory());
-            }
-        }
-        builder.setNegativeButton("Yopish", null);
-        fragment.showDialog(builder.create());
+        fragment.presentFragment(new ParadoksClonesActivity());
     }
 
     // ------------------------------------------------------------------ eligibility
 
-    /** Used by the chat menu: true only for public groups/channels and personal chats. */
+    /** Used by the chat menu: true for any group/channel (public or private) that allows forwarding, and for personal chats. */
     public static boolean canClone(TLRPC.Chat chat, TLRPC.User user, TLRPC.EncryptedChat encrypted) {
         if (encrypted != null) {
             return false;
@@ -288,12 +302,8 @@ public final class ParadoksClone {
                 toast(context, "Chat topilmadi");
                 return;
             }
-            if (!ChatObject.isPublic(chat)) {
-                toast(context, "Yopiq guruh yoki kanalni klon qilib bo'lmaydi");
-                return;
-            }
             if (chat.noforwards) {
-                toast(context, "Bu chatda saqlash cheklangan, klon qilib bo'lmaydi");
+                toast(context, "Bu chatda xabarlarni ulashish (forward) taqiqlangan, klon qilib bo'lmaydi");
                 return;
             }
             title = chat.title != null ? chat.title : "chat";

@@ -407,7 +407,7 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
     }
 
     public boolean isSwipeBackEnabled() {
-        if (canEditStories() && (getClosestTab() == TAB_STORIES || getClosestTab() == TAB_BOT_PREVIEWS || isStoryAlbumPageType(getClosestTab())) && isActionModeShown()) {
+        if ((canEditStories() || getClosestTab() == TAB_STORIES) && (getClosestTab() == TAB_STORIES || getClosestTab() == TAB_BOT_PREVIEWS || isStoryAlbumPageType(getClosestTab())) && isActionModeShown()) {
             return false;
         }
         if (giftsContainer != null && giftsContainer.isReordering()) {
@@ -680,6 +680,8 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
     private GroupUsersSearchAdapter groupUsersSearchAdapter;
     private MediaPage[] mediaPages = new MediaPage[2];
     private ActionBarMenuItem deleteItem;
+    private ActionBarMenuItem paradoksSaveItem;
+    private ActionBarMenuItem paradoksShareItem;
     @Nullable
     public ActionBarMenuItem searchItemIcon;
     @Nullable
@@ -1545,6 +1547,8 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
     private final static int gotochat = 102;
     private final static int pin = 103;
     private final static int unpin = 104;
+    private final static int paradoksSave = 105;
+    private final static int paradoksShare = 106;
 
     private BaseFragment profileActivity;
 
@@ -2262,6 +2266,24 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
 
             updateForwardItem();
         }
+        paradoksSaveItem = new ActionBarMenuItem(context, null, getThemedColor(Theme.key_actionBarActionModeDefaultSelector), getThemedColor(Theme.key_actionBarActionModeDefaultIcon), false);
+        paradoksSaveItem.setIcon(R.drawable.msg_download);
+        paradoksSaveItem.setContentDescription("Galereyaga saqlash");
+        paradoksSaveItem.setDuplicateParentStateEnabled(false);
+        paradoksSaveItem.setVisibility(View.GONE);
+        actionModeLayout.addView(paradoksSaveItem, new LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.MATCH_PARENT));
+        actionModeViews.add(paradoksSaveItem);
+        paradoksSaveItem.setOnClickListener(v -> onActionBarItemClick(v, paradoksSave));
+
+        paradoksShareItem = new ActionBarMenuItem(context, null, getThemedColor(Theme.key_actionBarActionModeDefaultSelector), getThemedColor(Theme.key_actionBarActionModeDefaultIcon), false);
+        paradoksShareItem.setIcon(R.drawable.msg_share);
+        paradoksShareItem.setContentDescription("Ulashish");
+        paradoksShareItem.setDuplicateParentStateEnabled(false);
+        paradoksShareItem.setVisibility(View.GONE);
+        actionModeLayout.addView(paradoksShareItem, new LinearLayout.LayoutParams(dp(54), ViewGroup.LayoutParams.MATCH_PARENT));
+        actionModeViews.add(paradoksShareItem);
+        paradoksShareItem.setOnClickListener(v -> onActionBarItemClick(v, paradoksShare));
+
         deleteItem = new ActionBarMenuItem(context, null, getThemedColor(Theme.key_actionBarActionModeDefaultSelector), getThemedColor(Theme.key_actionBarActionModeDefaultIcon), false);
         deleteItem.setIcon(R.drawable.msg_delete);
         deleteItem.setContentDescription(getString("Delete", R.string.Delete));
@@ -3566,7 +3588,7 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
                         return onItemLongClick(((SharedAudioCell) view).getMessage(), view, 0);
                     } else if (mediaPage.selectedType == TAB_GIF && view instanceof ContextLinkCell) {
                         return onItemLongClick((MessageObject) ((ContextLinkCell) view).getParentObject(), view, 0);
-                    } else if ((mediaPage.selectedType == TAB_PHOTOVIDEO || isAnyStoryPageType(mediaPage.selectedType) && canEditStories()) && view instanceof SharedPhotoVideoCell2) {
+                    } else if ((mediaPage.selectedType == TAB_PHOTOVIDEO || isAnyStoryPageType(mediaPage.selectedType)) && view instanceof SharedPhotoVideoCell2) {
                         MessageObject messageObject = ((SharedPhotoVideoCell2) view).getMessageObject();
                         if (messageObject != null) {
                             return onItemLongClick(messageObject, view, mediaPage.selectedType);
@@ -5194,6 +5216,19 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
     }
 
     public void onActionBarItemClick(View v, int id) {
+        if (id == paradoksSave || id == paradoksShare) {
+            ArrayList<MessageObject> picked = new ArrayList<>();
+            for (int a = 0; a < 2; a++) {
+                for (int i = 0; i < selectedFiles[a].size(); i++) {
+                    picked.add(selectedFiles[a].valueAt(i));
+                }
+            }
+            if (!picked.isEmpty()) {
+                uz.paradoks.gram.ParadoksMediaSave.run(profileActivity, picked, id == paradoksShare);
+                closeActionMode(true);
+            }
+            return;
+        }
         if (id == delete) {
             if (isAnyStoryPageType(getSelectedTab()) || getSelectedTab() == TAB_BOT_PREVIEWS) {
                 if (selectedFiles[0] != null) {
@@ -5611,7 +5646,7 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
         if (searching && getSelectedTab() == TAB_SAVED_DIALOGS) {
             return false;
         }
-        if (canEditStories() && isActionModeShowed && (getClosestTab() == TAB_STORIES || isStoryAlbumPageType(getClosestTab()))) {
+        if ((canEditStories() || getClosestTab() == TAB_STORIES) && isActionModeShowed && (getClosestTab() == TAB_STORIES || isStoryAlbumPageType(getClosestTab()))) {
             return false;
         }
         if (mediaPages[0] != null && mediaPages[0].selectedType == TAB_BOT_PREVIEWS && botPreviewsContainer != null && !botPreviewsContainer.canScroll(forward)) {
@@ -6109,6 +6144,34 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
             }
             if (unpinItem != null) {
                 unpinItem.setVisibility(View.GONE);
+            }
+        }
+        updateParadoksItems();
+    }
+
+    /**
+     * Save / share buttons for stories and photos/videos on every profile, and owner-only buttons (pin, delete)
+     * hidden when the stories are somebody else's.
+     */
+    private void updateParadoksItems() {
+        final int tab = getClosestTab();
+        final boolean storyTab = tab == TAB_STORIES || tab == TAB_ARCHIVED_STORIES || isStoryAlbumPageType(tab);
+        final boolean canSave = (storyTab || tab == TAB_PHOTOVIDEO) && !isBot();
+        if (paradoksSaveItem != null) {
+            paradoksSaveItem.setVisibility(canSave ? View.VISIBLE : View.GONE);
+        }
+        if (paradoksShareItem != null) {
+            paradoksShareItem.setVisibility(canSave ? View.VISIBLE : View.GONE);
+        }
+        if (storyTab && !canEditStories()) {
+            if (pinItem != null) {
+                pinItem.setVisibility(View.GONE);
+            }
+            if (unpinItem != null) {
+                unpinItem.setVisibility(View.GONE);
+            }
+            if (deleteItem != null) {
+                deleteItem.setVisibility(View.GONE);
             }
         }
     }
@@ -7606,7 +7669,7 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
         }
         AndroidUtilities.hideKeyboard(profileActivity.getParentActivity().getCurrentFocus());
 
-        if (allowStoryPreview && (isStoryAlbumPageType(getClosestTab()) || getClosestTab() == TAB_STORIES) && !isActionModeShown()) {
+        if (allowStoryPreview && canEditStories() && (isStoryAlbumPageType(getClosestTab()) || getClosestTab() == TAB_STORIES) && !isActionModeShown()) {
             if (view instanceof SharedPhotoVideoCell2) {
                 ((SharedPhotoVideoCell2) view).initFullSizeReceiver();
             }
@@ -7777,9 +7840,6 @@ public class SharedMediaLayout extends FrameLayout implements NotificationCenter
             return;
         }
         if (isActionModeShowed) {
-            if (selectedMode == TAB_STORIES && !canEditStories()) {
-                return;
-            }
             int loadIndex = message.getDialogId() == dialog_id ? 0 : 1;
             if (selectedFiles[loadIndex].indexOfKey(message.getId()) >= 0) {
                 selectedFiles[loadIndex].remove(message.getId());

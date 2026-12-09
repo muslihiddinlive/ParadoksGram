@@ -202,7 +202,8 @@ public class ParadoksSettingsActivity extends BaseFragment {
                     presentFragment(new ParadoksDeletedDbActivity());
                     break;
                 case ID_CLONES:
-                    ParadoksClone.showHistory(this);
+                    presentFragment(new ParadoksClonesActivity());
+                    break;
                 case ID_DOWNLOADS:
                     presentFragment(new ParadoksDownloadsActivity());
                     break;
