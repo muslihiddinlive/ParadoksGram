@@ -8,6 +8,9 @@ Versiya formati Telegram kabi: `MAJOR.MINOR.PATCH`, qavs ichida build raqami (ma
 
 Versiya raqami `VERSION` faylida turadi. Har versiya uchun foydalanuvchiga ko'rinadigan matn `changelog/<versiya>.md` fayliga yoziladi: CI shuni reliz matniga qo'yadi, ilova yangilanish oynasida shuni ko'rsatadi. Commit xabari reliz matniga tushmaydi.
 
+## 3.48.0 (11-dekabr)
+Chat ro'yxatida tanlash menyusi kengaytirildi: saralanganlar, bosh ekran, toifa, yashirish, klon, hammasini tanlash
+
 ## 3.47.0 (9-dekabr)
 Profilda ko'p tanlash (saqlash, ulashish), klonlangan chatlar uchun yangi ekran, yopiq guruh/kanallarni klon qilish
 

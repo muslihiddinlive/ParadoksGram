@@ -166,6 +166,37 @@ public final class ParadoksHidden {
         });
     }
 
+    /** Chat list selection menu: hide (hide = true) or unhide all selected chats; the PIN is asked once. */
+    public static void toggleMany(BaseFragment fragment, int account, ArrayList<Long> dialogIds, boolean hide) {
+        if (dialogIds == null || dialogIds.isEmpty()) {
+            return;
+        }
+        final ArrayList<Long> ids = new ArrayList<>(dialogIds);
+        ParadoksLock.verify(fragment, "Yashirin chatlar", () -> {
+            Set<String> hidden = ParadoksConfig.hiddenChats();
+            for (long dialogId : ids) {
+                String key = key(account, dialogId);
+                if (hide) {
+                    hidden.add(key);
+                } else if (hidden.remove(key)) {
+                    // Chats hidden by an earlier build were also muted on the server. Undo that, unless they were muted before.
+                    if (ParadoksConfig.hasHiddenWasMuted(key)) {
+                        if (!ParadoksConfig.hiddenWasMuted(key)) {
+                            NotificationsController.getInstance(account).muteDialog(dialogId, 0, false);
+                        }
+                        ParadoksConfig.clearHiddenWasMuted(key);
+                    }
+                }
+            }
+            ParadoksConfig.setHiddenChats(hidden);
+            cache = null;
+            toast(fragment, hide
+                    ? ids.size() + " ta chat yashirildi. Xabarlari bildirishnoma chiqarmaydi"
+                    : ids.size() + " ta chat yashirin ro'yxatdan chiqarildi");
+            reload(account);
+        });
+    }
+
     private static void reload(int account) {
         NotificationCenter.getInstance(account).postNotificationName(NotificationCenter.dialogsNeedReload);
     }

@@ -585,6 +585,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private ActionBarMenuSubItem pin2Item;
     @Nullable
     private ActionBarMenuSubItem addToFolderItem;
+    private ActionBarMenuSubItem paradoksFavoriteItem;
+    private ActionBarMenuSubItem paradoksShortcutItem;
+    private ActionBarMenuSubItem paradoksCategoryItem;
+    private ActionBarMenuSubItem paradoksHideItem;
+    private ActionBarMenuSubItem paradoksCloneItem;
+    private ActionBarMenuSubItem paradoksSelectAllItem;
     @Nullable
     private ActionBarMenuSubItem removeFromFolderItem;
     @Nullable
@@ -716,6 +722,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private final static int add_to_folder = 109;
     private final static int remove_from_folder = 110;
     private final static int community_ungroup = 111;
+    private final static int paradoks_favorite = 120;
+    private final static int paradoks_shortcut = 121;
+    private final static int paradoks_category = 122;
+    private final static int paradoks_hide = 123;
+    private final static int paradoks_clone = 124;
+    private final static int paradoks_select_all = 125;
 
     private final static int ARCHIVE_ITEM_STATE_PINNED = 0;
     private final static int ARCHIVE_ITEM_STATE_SHOWED = 1;
@@ -4068,6 +4080,24 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         undoView.showWithAction(did, UndoView.ACTION_REMOVED_FROM_FOLDER, neverShow.size(), filter, null, null);
                     }
                     hideActionMode(false);
+                } else if (id == paradoks_favorite) {
+                    uz.paradoks.gram.ParadoksDialogActions.toggleFavorites(DialogsActivity.this, new ArrayList<>(selectedDialogs), () -> hideActionMode(true));
+                } else if (id == paradoks_shortcut) {
+                    uz.paradoks.gram.ParadoksDialogActions.addShortcuts(DialogsActivity.this, currentAccount, new ArrayList<>(selectedDialogs));
+                    hideActionMode(true);
+                } else if (id == paradoks_category) {
+                    uz.paradoks.gram.ParadoksDialogActions.showCategorySheet(DialogsActivity.this, new ArrayList<>(selectedDialogs), () -> hideActionMode(true));
+                } else if (id == paradoks_hide) {
+                    uz.paradoks.gram.ParadoksHidden.toggleMany(DialogsActivity.this, currentAccount, new ArrayList<>(selectedDialogs), !uz.paradoks.gram.ParadoksHidden.isShowing());
+                    hideActionMode(true);
+                } else if (id == paradoks_clone) {
+                    if (selectedDialogs.size() == 1) {
+                        final long cloneDialogId = selectedDialogs.get(0);
+                        hideActionMode(true);
+                        uz.paradoks.gram.ParadoksClone.start(DialogsActivity.this, currentAccount, cloneDialogId);
+                    }
+                } else if (id == paradoks_select_all) {
+                    paradoksSelectAll();
                 } else if (id == pin || id == read || id == delete || id == clear || id == mute || id == archive || id == block || id == archive2 || id == pin2) {
                     performSelectedDialogsAction(selectedDialogs, id, true, false);
                 }
@@ -6811,6 +6841,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         readItem = otherItem.addSubItem(read, R.drawable.msg_markread, LocaleController.getString(R.string.MarkAsRead));
         clearItem = otherItem.addSubItem(clear, R.drawable.msg_clear, LocaleController.getString(R.string.ClearHistory));
         blockItem = otherItem.addSubItem(block, R.drawable.msg_block, LocaleController.getString(R.string.BlockUser));
+        // ParadoksGram: Plus-style extras
+        paradoksFavoriteItem = otherItem.addSubItem(paradoks_favorite, R.drawable.msg_fave, "Saralanganlarga kiritish");
+        paradoksShortcutItem = otherItem.addSubItem(paradoks_shortcut, R.drawable.msg_home, "Bosh ekranga chiqarish");
+        paradoksCategoryItem = otherItem.addSubItem(paradoks_category, R.drawable.msg_folders, "Toifaga qo'shish");
+        paradoksHideItem = otherItem.addSubItem(paradoks_hide, R.drawable.msg_secret, "Yashirish");
+        paradoksCloneItem = otherItem.addSubItem(paradoks_clone, R.drawable.msg_clone, "Chatni klon qilish");
+        paradoksSelectAllItem = otherItem.addSubItem(paradoks_select_all, R.drawable.msg_select, "Barcha chatlarni tanlash");
 
         muteItem.setOnLongClickListener(e -> {
             performSelectedDialogsAction(selectedDialogs, mute, true, true);
@@ -10025,7 +10062,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (addToFolderItem != null) {
-            if (folderId == 1 || filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && filterTabsView.currentTabIsDefault() && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) {
+            if (folderId == 1 || filterTabsView != null && getFilterTabsVisibilityFactor(false) > 0.5f && !FiltersListBottomSheet.getCanAddDialogFilters(this, selectedDialogs).isEmpty()) { // ParadoksGram: on every folder tab, not only "All chats"
                 addToFolderItem.setVisibility(View.VISIBLE);
             } else {
                 addToFolderItem.setVisibility(View.GONE);
@@ -10078,6 +10115,73 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 pin2Item.setText(LocaleController.getString(R.string.DialogUnpin));
             }
         }
+        updateParadoksActionItems();
+    }
+
+    /** Plus-style extras of the selection menu: which ones show up and what they say. */
+    private void updateParadoksActionItems() {
+        final int count = selectedDialogs.size();
+        final boolean searching = searchIsShowed;
+        if (paradoksFavoriteItem != null) {
+            final boolean allFavorite = uz.paradoks.gram.ParadoksDialogActions.allFavorite(this, selectedDialogs);
+            paradoksFavoriteItem.setTextAndIcon(allFavorite ? "Saralanganlardan olib tashlash" : "Saralanganlarga kiritish", allFavorite ? R.drawable.msg_unfave : R.drawable.msg_fave);
+            paradoksFavoriteItem.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+        }
+        if (paradoksShortcutItem != null) {
+            boolean can = count > 0;
+            for (int i = 0; i < count && can; i++) {
+                can = !DialogObject.isEncryptedDialog(selectedDialogs.get(i));
+            }
+            paradoksShortcutItem.setVisibility(can ? View.VISIBLE : View.GONE);
+        }
+        if (paradoksCategoryItem != null) {
+            paradoksCategoryItem.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+        }
+        if (paradoksHideItem != null) {
+            paradoksHideItem.setTextAndIcon(uz.paradoks.gram.ParadoksHidden.isShowing() ? "Yashirinlikdan chiqarish" : "Yashirish", R.drawable.msg_secret);
+            paradoksHideItem.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
+        }
+        if (paradoksCloneItem != null) {
+            boolean can = false;
+            if (count == 1) {
+                final long did = selectedDialogs.get(0);
+                TLRPC.User user = null;
+                TLRPC.Chat chat = null;
+                TLRPC.EncryptedChat encrypted = null;
+                if (DialogObject.isEncryptedDialog(did)) {
+                    encrypted = getMessagesController().getEncryptedChat(DialogObject.getEncryptedChatId(did));
+                } else if (DialogObject.isUserDialog(did)) {
+                    user = getMessagesController().getUser(did);
+                } else {
+                    chat = getMessagesController().getChat(-did);
+                }
+                can = uz.paradoks.gram.ParadoksClone.canClone(chat, user, encrypted);
+            }
+            paradoksCloneItem.setVisibility(can ? View.VISIBLE : View.GONE);
+        }
+        if (paradoksSelectAllItem != null) {
+            paradoksSelectAllItem.setVisibility(searching ? View.GONE : View.VISIBLE);
+        }
+    }
+
+    /** Selects every chat that is on screen in the current tab (folders and headers are skipped). */
+    private void paradoksSelectAll() {
+        if (viewPages == null || viewPages[0] == null || viewPages[0].dialogsAdapter == null) {
+            return;
+        }
+        final DialogsAdapter adapter = viewPages[0].dialogsAdapter;
+        for (int i = 0, n = adapter.getItemCount(); i < n; i++) {
+            final Object item = adapter.getItem(i);
+            if (item instanceof TLRPC.Dialog && !(item instanceof TLRPC.TL_dialogFolder)) {
+                final long did = ((TLRPC.Dialog) item).id;
+                if (!selectedDialogs.contains(did)) {
+                    selectedDialogs.add(did);
+                }
+            }
+        }
+        updateCounters(false);
+        selectedDialogsCountTextView.setNumber(selectedDialogs.size(), true);
+        updateVisibleRows(MessagesController.UPDATE_MASK_REORDER | MessagesController.UPDATE_MASK_CHECK);
     }
 
     private boolean validateSlowModeDialog(long dialogId) {
