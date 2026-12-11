@@ -585,9 +585,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private ActionBarMenuSubItem pin2Item;
     @Nullable
     private ActionBarMenuSubItem addToFolderItem;
-    private ActionBarMenuSubItem paradoksFavoriteItem;
     private ActionBarMenuSubItem paradoksShortcutItem;
-    private ActionBarMenuSubItem paradoksCategoryItem;
     private ActionBarMenuSubItem paradoksHideItem;
     private ActionBarMenuSubItem paradoksCloneItem;
     private ActionBarMenuSubItem paradoksSelectAllItem;
@@ -722,9 +720,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private final static int add_to_folder = 109;
     private final static int remove_from_folder = 110;
     private final static int community_ungroup = 111;
-    private final static int paradoks_favorite = 120;
     private final static int paradoks_shortcut = 121;
-    private final static int paradoks_category = 122;
     private final static int paradoks_hide = 123;
     private final static int paradoks_clone = 124;
     private final static int paradoks_select_all = 125;
@@ -3179,12 +3175,21 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             public void showActionMode(boolean animated, View extraView, View showingView, View[] hidingViews, boolean[] hideView, View translationView, int translation) {
                 super.showActionMode(animated, extraView, showingView, hidingViews, hideView, translationView, translation);
                 animatorActionModeVisible.setValue(true, animated);
+                // ParadoksGram: the hamburger (side menu button) sits under the selection "X"; hide it while chats are selected
+                if (getBackButton() != null && getBackButtonDrawable() instanceof MenuDrawable) {
+                    getBackButton().animate().cancel();
+                    getBackButton().animate().alpha(0f).setDuration(animated ? 150 : 0).start();
+                }
             }
 
             @Override
             public void hideActionMode() {
                 super.hideActionMode();
                 animatorActionModeVisible.setValue(false, true);
+                if (getBackButton() != null && getBackButtonDrawable() instanceof MenuDrawable) {
+                    getBackButton().animate().cancel();
+                    getBackButton().animate().alpha(1f).setDuration(150).start();
+                }
             }
         };
         actionBar.setAllowOverlayTitle(true);
@@ -4080,13 +4085,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         undoView.showWithAction(did, UndoView.ACTION_REMOVED_FROM_FOLDER, neverShow.size(), filter, null, null);
                     }
                     hideActionMode(false);
-                } else if (id == paradoks_favorite) {
-                    uz.paradoks.gram.ParadoksDialogActions.toggleFavorites(DialogsActivity.this, new ArrayList<>(selectedDialogs), () -> hideActionMode(true));
                 } else if (id == paradoks_shortcut) {
                     uz.paradoks.gram.ParadoksDialogActions.addShortcuts(DialogsActivity.this, currentAccount, new ArrayList<>(selectedDialogs));
                     hideActionMode(true);
-                } else if (id == paradoks_category) {
-                    uz.paradoks.gram.ParadoksDialogActions.showCategorySheet(DialogsActivity.this, new ArrayList<>(selectedDialogs), () -> hideActionMode(true));
                 } else if (id == paradoks_hide) {
                     uz.paradoks.gram.ParadoksHidden.toggleMany(DialogsActivity.this, currentAccount, new ArrayList<>(selectedDialogs), !uz.paradoks.gram.ParadoksHidden.isShowing());
                     hideActionMode(true);
@@ -6842,9 +6843,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         clearItem = otherItem.addSubItem(clear, R.drawable.msg_clear, LocaleController.getString(R.string.ClearHistory));
         blockItem = otherItem.addSubItem(block, R.drawable.msg_block, LocaleController.getString(R.string.BlockUser));
         // ParadoksGram: Plus-style extras
-        paradoksFavoriteItem = otherItem.addSubItem(paradoks_favorite, R.drawable.msg_fave, "Saralanganlarga kiritish");
         paradoksShortcutItem = otherItem.addSubItem(paradoks_shortcut, R.drawable.msg_home, "Bosh ekranga chiqarish");
-        paradoksCategoryItem = otherItem.addSubItem(paradoks_category, R.drawable.msg_folders, "Toifaga qo'shish");
         paradoksHideItem = otherItem.addSubItem(paradoks_hide, R.drawable.msg_secret, "Yashirish");
         paradoksCloneItem = otherItem.addSubItem(paradoks_clone, R.drawable.msg_clone, "Chatni klon qilish");
         paradoksSelectAllItem = otherItem.addSubItem(paradoks_select_all, R.drawable.msg_select, "Barcha chatlarni tanlash");
@@ -10118,24 +10117,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         updateParadoksActionItems();
     }
 
-    /** Plus-style extras of the selection menu: which ones show up and what they say. */
+    /** Extra selection-menu items (home shortcut, hide, clone, select all): which ones show up and what they say. */
     private void updateParadoksActionItems() {
         final int count = selectedDialogs.size();
         final boolean searching = searchIsShowed;
-        if (paradoksFavoriteItem != null) {
-            final boolean allFavorite = uz.paradoks.gram.ParadoksDialogActions.allFavorite(this, selectedDialogs);
-            paradoksFavoriteItem.setTextAndIcon(allFavorite ? "Saralanganlardan olib tashlash" : "Saralanganlarga kiritish", allFavorite ? R.drawable.msg_unfave : R.drawable.msg_fave);
-            paradoksFavoriteItem.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
-        }
         if (paradoksShortcutItem != null) {
             boolean can = count > 0;
             for (int i = 0; i < count && can; i++) {
                 can = !DialogObject.isEncryptedDialog(selectedDialogs.get(i));
             }
             paradoksShortcutItem.setVisibility(can ? View.VISIBLE : View.GONE);
-        }
-        if (paradoksCategoryItem != null) {
-            paradoksCategoryItem.setVisibility(count > 0 ? View.VISIBLE : View.GONE);
         }
         if (paradoksHideItem != null) {
             paradoksHideItem.setTextAndIcon(uz.paradoks.gram.ParadoksHidden.isShowing() ? "Yashirinlikdan chiqarish" : "Yashirish", R.drawable.msg_secret);
