@@ -1,0 +1,89 @@
+run: 49722244421  sha: 7ab1b7d4009e6799f559ee62ebea373999c6be3b
+51:* What went wrong:
+52-A problem occurred evaluating project ':TMessagesProj_AppTests'.
+53-> Failed to apply plugin 'kotlin-android'.
+54-   > Cannot add extension with name 'kotlin', as there is an extension already registered with that name.
+55-
+56-* Try:
+57-> Run with --info or --debug option to get more log output.
+58-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+59-> Get more help at https://help.gradle.org.
+60-
+61-* Exception is:
+62-org.gradle.api.GradleScriptException: A problem occurred evaluating project ':TMessagesProj_AppTests'.
+63-Caused by: org.gradle.api.internal.plugins.PluginApplicationException: Failed to apply plugin 'kotlin-android'.
+--
+77:* What went wrong:
+78-A problem occurred configuring project ':TMessagesProj_AppTests'.
+79-> Android Gradle Plugin: project ':TMessagesProj_AppTests' does not specify `compileSdk` in build.gradle (/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj_AppTests/build.gradle).
+80-
+81-* Try:
+82-> Run with --info or --debug option to get more log output.
+83-> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+84-> Get more help at https://help.gradle.org.
+85-
+86-* Exception is:
+87-org.gradle.api.ProjectConfigurationException: A problem occurred configuring project ':TMessagesProj_AppTests'.
+88-Caused by: com.android.builder.errors.EvalIssueException: Android Gradle Plugin: project ':TMessagesProj_AppTests' does not specify `compileSdk` in build.gradle (/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj_AppTests/build.gradle).
+89-	at com.android.builder.errors.IssueReporter.reportError(IssueReporter.kt:179)
+=== tail of cleaned log ===
+
+* What went wrong:
+A problem occurred evaluating project ':TMessagesProj_AppTests'.
+> Failed to apply plugin 'kotlin-android'.
+   > Cannot add extension with name 'kotlin', as there is an extension already registered with that name.
+
+* Try:
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+* Exception is:
+org.gradle.api.GradleScriptException: A problem occurred evaluating project ':TMessagesProj_AppTests'.
+Caused by: org.gradle.api.internal.plugins.PluginApplicationException: Failed to apply plugin 'kotlin-android'.
+	at build_11de6iq8n5blqwae1mofd51r0.run(/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj_AppTests/build.gradle:13)
+	... 180 more
+Caused by: java.lang.IllegalArgumentException: Cannot add extension with name 'kotlin', as there is an extension already registered with that name.
+	at org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtensionKt.createKotlinExtension(KotlinProjectExtension.kt:44)
+	at org.jetbrains.kotlin.gradle.plugin.KotlinBasePluginWrapper.apply(KotlinPluginWrapper.kt:221)
+	at org.jetbrains.kotlin.gradle.plugin.KotlinAndroidPluginWrapper.apply(PluginWrappers.kt:34)
+	at org.jetbrains.kotlin.gradle.plugin.KotlinAndroidPluginWrapper.apply(PluginWrappers.kt:26)
+	... 190 more
+
+==============================================================================
+
+2: Task failed with an exception.
+-----------
+* What went wrong:
+A problem occurred configuring project ':TMessagesProj_AppTests'.
+> Android Gradle Plugin: project ':TMessagesProj_AppTests' does not specify `compileSdk` in build.gradle (/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj_AppTests/build.gradle).
+
+* Try:
+> Run with --info or --debug option to get more log output.
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+> Get more help at https://help.gradle.org.
+
+* Exception is:
+org.gradle.api.ProjectConfigurationException: A problem occurred configuring project ':TMessagesProj_AppTests'.
+Caused by: com.android.builder.errors.EvalIssueException: Android Gradle Plugin: project ':TMessagesProj_AppTests' does not specify `compileSdk` in build.gradle (/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj_AppTests/build.gradle).
+	at com.android.builder.errors.IssueReporter.reportError(IssueReporter.kt:179)
+	at com.android.builder.errors.IssueReporter.reportError$default(IssueReporter.kt:177)
+	at com.android.build.gradle.internal.plugins.BasePlugin.createAndroidTasks(BasePlugin.kt:524)
+	at com.android.build.gradle.internal.plugins.BasePlugin$createTasks$2$1.call(BasePlugin.kt:486)
+	at com.android.build.gradle.internal.profile.NoOpAnalyticsConfiguratorService.recordBlock(NoOpAnalyticsConfiguratorService.kt:52)
+	at com.android.build.gradle.internal.plugins.BasePlugin$createTasks$2.accept(BasePlugin.kt:486)
+	at com.android.build.gradle.internal.plugins.BasePlugin$createTasks$2.accept(BasePlugin.kt:483)
+	at com.android.build.gradle.internal.crash.CrashReporting$afterEvaluate$1.execute(crash_reporting.kt:37)
+	at com.android.build.gradle.internal.crash.CrashReporting$afterEvaluate$1.execute(crash_reporting.kt:35)
+	... 159 more
+
+==============================================================================
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 1m 23s
+15 actionable tasks: 15 executed
