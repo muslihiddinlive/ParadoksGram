@@ -1,0 +1,87 @@
+run: 50570281756  sha: 634f88fbc79c7cac3b662e455dcdfc47c58ea4fa
+14936:* What went wrong:
+14937-Execution failed for task ':TMessagesProj:compileReleaseJavaWithJavac' (registered by plugin 'com.android.internal.library').
+14938-> Compilation failed; see the compiler output below.
+14939-  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/INavigationLayout.java:316: warning: [dep-ann] deprecated item is not annotated with @Deprecated
+14940-          default boolean needPresentFragment(BaseFragment fragment, boolean removeLast, boolean forceWithoutAnimation, INavigationLayout layout) {
+14941-                          ^
+14942-  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14943-                      ? (premium ? mc.maxPinnedDialogsCountPremium : mc.maxPinnedDialogsCountDefault)
+14944-                                     ^
+14945-    symbol:   variable maxPinnedDialogsCountPremium
+14946-    location: variable mc of type MessagesController
+14947-  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14948-                      ? (premium ? mc.maxPinnedDialogsCountPremium : mc.maxPinnedDialogsCountDefault)
+14901:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14906:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14911:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+14916:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+14942:  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14947:  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14952:  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+14957:  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+14979:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14984:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+14989:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+14994:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+=== tail of cleaned log ===
+    location: variable mc of type MessagesController
+  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+                      : (premium ? mc.dialogFiltersPinnedLimitPremium : mc.dialogFiltersPinnedLimitDefault);
+                                                                          ^
+    symbol:   variable dialogFiltersPinnedLimitDefault
+    location: variable mc of type MessagesController
+  Note: Some input files use or override a deprecated API.
+  Note: Recompile with -Xlint:deprecation for details.
+  Note: Some input files use unchecked or unsafe operations.
+  Note: Recompile with -Xlint:unchecked for details.
+  4 errors
+  1 warning
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+* Exception is:
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':TMessagesProj:compileReleaseJavaWithJavac' (registered by plugin 'com.android.internal.library').
+Caused by: org.gradle.api.internal.tasks.compile.CompilationFailedException: Compilation failed; see the compiler output below.
+/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/INavigationLayout.java:316: warning: [dep-ann] deprecated item is not annotated with @Deprecated
+        default boolean needPresentFragment(BaseFragment fragment, boolean removeLast, boolean forceWithoutAnimation, INavigationLayout layout) {
+                        ^
+/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+                    ? (premium ? mc.maxPinnedDialogsCountPremium : mc.maxPinnedDialogsCountDefault)
+                                   ^
+  symbol:   variable maxPinnedDialogsCountPremium
+  location: variable mc of type MessagesController
+/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:445: error: cannot find symbol
+                    ? (premium ? mc.maxPinnedDialogsCountPremium : mc.maxPinnedDialogsCountDefault)
+                                                                     ^
+  symbol:   variable maxPinnedDialogsCountDefault
+  location: variable mc of type MessagesController
+/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+                    : (premium ? mc.dialogFiltersPinnedLimitPremium : mc.dialogFiltersPinnedLimitDefault);
+                                   ^
+  symbol:   variable dialogFiltersPinnedLimitPremium
+  location: variable mc of type MessagesController
+/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/uz/paradoks/gram/ParadoksCountersActivity.java:446: error: cannot find symbol
+                    : (premium ? mc.dialogFiltersPinnedLimitPremium : mc.dialogFiltersPinnedLimitDefault);
+                                                                        ^
+  symbol:   variable dialogFiltersPinnedLimitDefault
+  location: variable mc of type MessagesController
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+4 errors
+1 warning
+	... 55 more
+
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 1h 16m 8s
+352 actionable tasks: 296 executed, 56 from cache
