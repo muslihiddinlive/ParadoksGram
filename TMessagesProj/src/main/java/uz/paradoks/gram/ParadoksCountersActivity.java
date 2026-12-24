@@ -442,8 +442,8 @@ public class ParadoksCountersActivity extends BaseFragment implements Notificati
             }
             boolean premium = UserConfig.getInstance(account).isPremium();
             int max = folderId == 0
-                    ? (premium ? mc.maxPinnedDialogsCountPremium : mc.maxPinnedDialogsCountDefault)
-                    : (premium ? mc.dialogFiltersPinnedLimitPremium : mc.dialogFiltersPinnedLimitDefault);
+                    ? (premium ? mc.config.maxPinnedDialogsCountPremium.get() : mc.config.maxPinnedDialogsCountDefault.get())
+                    : (premium ? mc.config.dialogFiltersPinnedLimitPremium.get() : mc.config.dialogFiltersPinnedLimitDefault.get());
             if (count >= max) {
                 if (folderId != 0) {
                     AlertsCreator.showSimpleAlert(this, LocaleController.formatString("PinFolderLimitReached", R.string.PinFolderLimitReached, LocaleController.formatPluralString("Chats", max)));
