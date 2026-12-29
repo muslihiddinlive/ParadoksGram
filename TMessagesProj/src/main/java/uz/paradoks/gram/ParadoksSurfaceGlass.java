@@ -65,6 +65,10 @@ public final class ParadoksSurfaceGlass {
         params.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
         params.setBlurBehindRadius(AndroidUtilities.dp(16));
         WindowManager wm = (WindowManager) content.getContext().getSystemService(Context.WINDOW_SERVICE);
-        wm.updateViewLayout(root, params);
+        try {
+            wm.updateViewLayout(root, params);
+        } catch (Exception e) {
+            org.telegram.messenger.FileLog.e(e);
+        }
     }
 }
