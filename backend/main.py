@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import signal
 
 from aiohttp import web
 
@@ -21,7 +22,16 @@ async def main() -> None:
     await site.start()
     logging.info("listening on port %s", config.PORT)
 
-    await asyncio.Event().wait()  # abadiy ishlab turadi
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:  # Windows
+            pass
+    await stop.wait()
+    await runner.cleanup()
+    await manager.shutdown()
 
 
 if __name__ == "__main__":
