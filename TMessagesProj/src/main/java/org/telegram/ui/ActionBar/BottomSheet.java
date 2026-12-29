@@ -1774,6 +1774,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
             onCreateInternal();
         } else {
             super.show();
+            if (shadowDrawable != null && uz.paradoks.gram.ParadoksSurfaceGlass.active()) {
+                shadowDrawable.setAlpha(uz.paradoks.gram.ParadoksSurfaceGlass.alpha());
+                uz.paradoks.gram.ParadoksSurfaceGlass.blurBehind(getWindow());
+            }
         }
         setShowing(true);
         if (focusable) {

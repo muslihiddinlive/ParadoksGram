@@ -489,7 +489,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.save();
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
-                    backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
+                    backgroundDrawable.setAlpha((applyAlpha ? backAlpha : 255) * uz.paradoks.gram.ParadoksSurfaceGlass.alpha() / 255);
                     if (shownFromBottom) {
                         final int height = getMeasuredHeight();
                         AndroidUtilities.rectTmp2.set(0, (int) (height * (1.0f - backScaleY)), (int) (getMeasuredWidth() * backScaleX), height);
@@ -897,6 +897,7 @@ public class ActionBarPopupWindow extends PopupWindow {
     public void showAsDropDown(View anchor, int xoff, int yoff) {
         try {
             super.showAsDropDown(anchor, xoff, yoff);
+            uz.paradoks.gram.ParadoksSurfaceGlass.blurBehind(getContentView());
             registerListener(anchor);
         } catch (Exception e) {
             FileLog.e(e);
@@ -1072,6 +1073,7 @@ public class ActionBarPopupWindow extends PopupWindow {
     @Override
     public void showAtLocation(View parent, int gravity, int x, int y) {
         super.showAtLocation(parent, gravity, x, y);
+        uz.paradoks.gram.ParadoksSurfaceGlass.blurBehind(getContentView());
         unregisterListener();
     }
 

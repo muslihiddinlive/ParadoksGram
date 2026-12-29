@@ -291,6 +291,7 @@ public class ParadoksSettingsPageActivity extends BaseFragment {
                     }
                     askRestart();
                 });
+                value("Shisha shaffofligi", () -> ParadoksConfig.glassTransparency() + "%", this::showTransparencyDialog);
                 value("Qurilma", this::glassSupportText, () -> {
                 });
                 info("Liquid Glass: iOS'dagi kabi shaffof, yorug'likni sindiradigan \"suyuq shisha\". Pastki tab paneli, chat va profil oynalaridagi panellarga qo'llanadi. "
@@ -635,6 +636,26 @@ public class ParadoksSettingsPageActivity extends BaseFragment {
         builder.setTitle("Chekka yorug'ligi");
         builder.setItems(new CharSequence[]{"Yo'q", "Yumshoq", "Oddiy", "Yorqin"}, (d, which) -> {
             ParadoksConfig.setGlassEdge(which);
+            refresh();
+        });
+        builder.setNegativeButton("Bekor qilish", null);
+        showDialog(builder.create());
+    }
+
+    private void showTransparencyDialog() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        android.widget.SeekBar bar = new android.widget.SeekBar(getParentActivity());
+        bar.setMax(100);
+        bar.setProgress(ParadoksConfig.glassTransparency());
+        int pad = org.telegram.messenger.AndroidUtilities.dp(20);
+        bar.setPadding(pad, pad, pad, pad);
+        AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+        builder.setTitle("Shaffoflik: 0% qattiq, 100% tiniq");
+        builder.setView(bar);
+        builder.setPositiveButton("Saqlash", (d, w) -> {
+            ParadoksConfig.setGlassTransparency(bar.getProgress());
             refresh();
         });
         builder.setNegativeButton("Bekor qilish", null);
