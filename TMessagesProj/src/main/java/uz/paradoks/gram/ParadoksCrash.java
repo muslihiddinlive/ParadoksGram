@@ -57,8 +57,11 @@ public final class ParadoksCrash {
     public static void showIfAny(final Activity activity) {
         try {
             String text = readJavaCrash(activity);
-            if (text == null) {
-                text = readNativeCrash(activity);
+            // Always consume the Android exit record, even when the Java report exists:
+            // otherwise the same crash is reported again, without a stack, on the next start.
+            final String exit = readNativeCrash(activity);
+            if (text == null && exit != null) {
+                text = exit + "\n\n===== CRASH BUFFER =====\n" + readCrashBuffer();
             }
             if (text == null) {
                 return;
@@ -104,6 +107,24 @@ public final class ParadoksCrash {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** Stack traces of earlier runs survive here even when our own handler could not write its file. */
+    private static String readCrashBuffer() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            Process p = Runtime.getRuntime().exec(new String[]{"logcat", "-b", "crash", "-d", "-t", "120", "-v", "threadtime"});
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(p.getInputStream(), "UTF-8"))) {
+                String line;
+                while ((line = r.readLine()) != null && sb.length() < MAX_CHARS) {
+                    sb.append(line).append('\n');
+                }
+            }
+            p.destroy();
+        } catch (Throwable t) {
+            sb.append("o'qib bo'lmadi: ").append(t);
+        }
+        return sb.toString();
     }
 
     private static String readNativeCrash(Context context) {
