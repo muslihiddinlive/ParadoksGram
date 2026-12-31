@@ -204,6 +204,8 @@ jobs:
       # not copied to the public releases repo below. The app only looks for "betaN" when the user turned on the
       # beta channel in the settings. Every other branch is released as before ("build-N").
       - name: Create GitHub Release
+        # test builds (fast) must stay invisible to the in-app updater
+        if: ${{ !inputs.fast }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name == 'diagnostics' && format('beta{0}', github.run_number) || format('build-{0}', github.run_number) }}
