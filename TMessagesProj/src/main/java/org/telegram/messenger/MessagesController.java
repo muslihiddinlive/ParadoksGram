@@ -22107,8 +22107,7 @@ public class MessagesController extends BaseController implements NotificationCe
         final String v = config.newsFeed.get();
         if (v == null) return false;
         switch (v) {
-            case "premium":
-                return getUserConfig().isPremium();
+            case "premium": // ParadoksGram: News tab for non-Premium users too
             case "enabled":
                 return true;
             default:
