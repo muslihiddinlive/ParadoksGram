@@ -1,0 +1,78 @@
+run: 52942394125  sha: 0bf15f9e1f3adf0232812e5109a43087f3b48e05
+14787:* What went wrong:
+14788-Execution failed for task ':TMessagesProj:compileReleaseJavaWithJavac' (registered by plugin 'com.android.internal.library').
+14789-> Compilation failed; see the compiler output below.
+14790-  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java:898: error: method does not override or implement a method from a supertype
+14791-      @Override
+14792-      ^
+14793-  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/INavigationLayout.java:316: warning: [dep-ann] deprecated item is not annotated with @Deprecated
+14794-          default boolean needPresentFragment(BaseFragment fragment, boolean removeLast, boolean forceWithoutAnimation, INavigationLayout layout) {
+14795-                          ^
+14796-  Note: Some input files use or override a deprecated API.
+14797-  Note: Recompile with -Xlint:deprecation for details.
+14798-  Note: Some input files use unchecked or unsafe operations.
+14799-  Note: Recompile with -Xlint:unchecked for details.
+14767:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java:898: error: method does not override or implement a method from a supertype
+14790:  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java:898: error: method does not override or implement a method from a supertype
+14810:/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java:898: error: method does not override or implement a method from a supertype
+=== tail of cleaned log ===
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+1 error
+1 warning
+
+> Task :TMessagesProj:compileReleaseJavaWithJavac FAILED
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_10-1798710713153.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/ParadoksGram/ParadoksGram/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':TMessagesProj:compileReleaseJavaWithJavac' (registered by plugin 'com.android.internal.library').
+> Compilation failed; see the compiler output below.
+  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java:898: error: method does not override or implement a method from a supertype
+      @Override
+      ^
+  /home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/INavigationLayout.java:316: warning: [dep-ann] deprecated item is not annotated with @Deprecated
+          default boolean needPresentFragment(BaseFragment fragment, boolean removeLast, boolean forceWithoutAnimation, INavigationLayout layout) {
+                          ^
+  Note: Some input files use or override a deprecated API.
+  Note: Recompile with -Xlint:deprecation for details.
+  Note: Some input files use unchecked or unsafe operations.
+  Note: Recompile with -Xlint:unchecked for details.
+  1 error
+  1 warning
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+* Exception is:
+org.gradle.api.tasks.TaskExecutionException: Execution failed for task ':TMessagesProj:compileReleaseJavaWithJavac' (registered by plugin 'com.android.internal.library').
+Caused by: org.gradle.api.internal.tasks.compile.CompilationFailedException: Compilation failed; see the compiler output below.
+/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/ActionBarPopupWindow.java:898: error: method does not override or implement a method from a supertype
+    @Override
+    ^
+/home/runner/work/ParadoksGram/ParadoksGram/TMessagesProj/src/main/java/org/telegram/ui/ActionBar/INavigationLayout.java:316: warning: [dep-ann] deprecated item is not annotated with @Deprecated
+        default boolean needPresentFragment(BaseFragment fragment, boolean removeLast, boolean forceWithoutAnimation, INavigationLayout layout) {
+                        ^
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+1 error
+1 warning
+	... 25 more
+
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.9.2/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 2m 44s
+338 actionable tasks: 172 executed, 166 from cache
