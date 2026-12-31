@@ -22126,8 +22126,7 @@ public class MessagesController extends BaseController implements NotificationCe
         final String v = config.speechToText.get();
         if (v == null) return false;
         switch (v) {
-            case "premium":
-                return getUserConfig().isPremium();
+            case "premium": // ParadoksGram: on-device recognition for everyone
             case "enabled":
                 return true;
             default:
