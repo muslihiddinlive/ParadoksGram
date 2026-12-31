@@ -145,6 +145,8 @@ public class ActionBarPopupWindow extends PopupWindow {
             return bgPaddings;
         }
 
+        private boolean glassWindow;
+
         public ActionBarPopupWindowLayout(Context context) {
             this(context, null);
         }
@@ -489,7 +491,7 @@ public class ActionBarPopupWindow extends PopupWindow {
                         canvas.save();
                         canvas.clipRect(0, bgPaddings.top, getMeasuredWidth(), getMeasuredHeight());
                     }
-                    backgroundDrawable.setAlpha(applyAlpha ? backAlpha : 255);
+                    backgroundDrawable.setAlpha((applyAlpha ? backAlpha : 255) * (glassWindow ? uz.paradoks.gram.ParadoksSurfaceGlass.alpha() : 255) / 255);
                     if (shownFromBottom) {
                         final int height = getMeasuredHeight();
                         AndroidUtilities.rectTmp2.set(0, (int) (height * (1.0f - backScaleY)), (int) (getMeasuredWidth() * backScaleX), height);
@@ -894,9 +896,29 @@ public class ActionBarPopupWindow extends PopupWindow {
     }
 
     @Override
+    private void applyGlass() {
+        if (uz.paradoks.gram.ParadoksSurfaceGlass.active()) {
+            markGlass(getContentView());
+            uz.paradoks.gram.ParadoksSurfaceGlass.blurBehind(getContentView());
+        }
+    }
+
+    private static void markGlass(View view) {
+        if (view instanceof ActionBarPopupWindowLayout) {
+            ((ActionBarPopupWindowLayout) view).glassWindow = true;
+            view.invalidate();
+        } else if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                markGlass(group.getChildAt(i));
+            }
+        }
+    }
+
     public void showAsDropDown(View anchor, int xoff, int yoff) {
         try {
             super.showAsDropDown(anchor, xoff, yoff);
+            applyGlass();
             registerListener(anchor);
         } catch (Exception e) {
             FileLog.e(e);
@@ -1072,6 +1094,7 @@ public class ActionBarPopupWindow extends PopupWindow {
     @Override
     public void showAtLocation(View parent, int gravity, int x, int y) {
         super.showAtLocation(parent, gravity, x, y);
+        applyGlass();
         unregisterListener();
     }
 

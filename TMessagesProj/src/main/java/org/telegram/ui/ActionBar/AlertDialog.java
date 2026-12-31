@@ -371,7 +371,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         blurredNativeBackground = supportsNativeBlur() && progressViewStyle == ALERT_TYPE_MESSAGE;
         // the snapshot is blurred once on the CPU, so it needs no RenderEffect: below it the blur setting is hidden
         blurredBackground = (blurredNativeBackground || !supportsNativeBlur() && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH
-            && (!LiteMode.isBlurSupported() || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR))) && isDark;
+            && (!LiteMode.isBlurSupported() || LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR))) && isDark
+            && !uz.paradoks.gram.ParadoksSurfaceGlass.active();
 
         backgroundPaddings = new Rect();
         if (progressStyle != ALERT_TYPE_SPINNER || blurredBackground) {
@@ -390,6 +391,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (!AndroidUtilities.isSafeToShow(getContext())) return;
         dismissed = false;
         super.show();
+        if (shadowDrawable != null && progressViewStyle != ALERT_TYPE_SPINNER && uz.paradoks.gram.ParadoksSurfaceGlass.active()) {
+            shadowDrawable.setAlpha(uz.paradoks.gram.ParadoksSurfaceGlass.alpha());
+            uz.paradoks.gram.ParadoksSurfaceGlass.blurBehind(getWindow());
+        }
         startEnterAnimation();
         if (progressViewContainer != null && progressViewStyle == ALERT_TYPE_SPINNER) {
             progressViewContainer.setScaleX(0);

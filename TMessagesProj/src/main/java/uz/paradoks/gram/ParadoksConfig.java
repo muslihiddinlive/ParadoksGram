@@ -512,6 +512,15 @@ public final class ParadoksConfig {
         prefs().edit().putBoolean("glass_refract", value).apply();
     }
 
+    /** Glass transparency of menus, dialogs and sheets: 0 solid, 100 fully clear. */
+    public static int glassTransparency() {
+        return prefs().getInt("glass_transparency", 30);
+    }
+
+    public static void setGlassTransparency(int value) {
+        prefs().edit().putInt("glass_transparency", Math.max(0, Math.min(100, value))).apply();
+    }
+
     public static void setGlassBubbleLevel(int level) {
         prefs().edit().putInt("glass_bubbles", level).apply();
     }
