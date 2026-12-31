@@ -158,6 +158,11 @@ jobs:
           ./gradlew :TMessagesProj_App:assembleAfatRelease --build-cache --parallel --max-workers=4 --stacktrace 2>&1 | tee build.log
           ccache -s || true
 
+      - name: Show compile errors
+        if: failure()
+        run: |
+          grep -E -A3 "error:|^e: |What went wrong" build.log | head -30 | sed 's/^/::error::/' || true
+
       - name: Save ccache
         if: always()
         uses: actions/cache/save@v4
