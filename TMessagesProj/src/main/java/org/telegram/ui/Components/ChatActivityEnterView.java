@@ -11767,6 +11767,10 @@ public class ChatActivityEnterView extends FrameLayout implements
     }
 
     protected boolean sendMessageInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars, boolean allowConfirm) {
+        // TEMPORARY, test branch only: never merge into main
+        if (messageEditText != null && "/testcrash".contentEquals(messageEditText.getText())) {
+            throw new RuntimeException("ParadoksGram test crash");
+        }
         final boolean allowConfirmFinal = allowConfirm && !animatorEphemeralMessageVisibility.getValue();
 
         final Runnable send = () -> {
