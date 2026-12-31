@@ -192,6 +192,13 @@ jobs:
         run: |
           APK_PATH=$(find TMessagesProj_App/build/outputs/apk -name "*.apk" | head -n 1)
           echo "apk_path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          # R8 renames the classes of the release build. Without its mapping file the stacks of crash reports
+          # (a.b.c(...)) can never be read again, so the mapping is kept next to every build.
+          MAP_SRC=$(find TMessagesProj_App/build/outputs/mapping -name mapping.txt 2>/dev/null | head -n 1)
+          if [ -n "$MAP_SRC" ]; then
+            cp "$MAP_SRC" "mapping-build-${GITHUB_RUN_NUMBER}.txt"
+            echo "mapping_file=mapping-build-${GITHUB_RUN_NUMBER}.txt" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -199,6 +206,15 @@ jobs:
           name: paradoksgram-apk
           path: ${{ steps.find_apk.outputs.apk_path }}
           retention-days: 14
+
+      - name: Upload R8 mapping artifact
+        if: ${{ steps.find_apk.outputs.mapping_file != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: paradoksgram-mapping
+          path: ${{ steps.find_apk.outputs.mapping_file }}
+          retention-days: 90
 
       # The diagnostics branch is a beta: tag "betaN" (no dash, so the updater of older apps ignores it) and it is
       # not copied to the public releases repo below. The app only looks for "betaN" when the user turned on the
@@ -212,7 +228,9 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ github.ref_name == 'diagnostics' && format('ParadoksGram {0} beta (build {1})', steps.ver.outputs.version, github.run_number) || format('ParadoksGram {0} (build {1})', steps.ver.outputs.version, github.run_number) }}
           body_path: release-notes.md
-          files: ${{ steps.find_apk.outputs.apk_path }}
+          files: |
+            ${{ steps.find_apk.outputs.apk_path }}
+            ${{ steps.find_apk.outputs.mapping_file }}
           generate_release_notes: false
           prerelease: true
         env:
