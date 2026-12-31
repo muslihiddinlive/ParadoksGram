@@ -8,6 +8,9 @@ Versiya formati Telegram kabi: `MAJOR.MINOR.PATCH`, qavs ichida build raqami (ma
 
 Versiya raqami `VERSION` faylida turadi. Har versiya uchun foydalanuvchiga ko'rinadigan matn `changelog/<versiya>.md` fayliga yoziladi: CI shuni reliz matniga qo'yadi, ilova yangilanish oynasida shuni ko'rsatadi. Commit xabari reliz matniga tushmaydi.
 
+## 3.49.1 (31-dekabr)
+Liquid Glass menyular uchun (beta), crash hisoboti yaxshilandi, eski o'qilmagan filtri tuzatildi
+
 ## 3.49.0 (11-dekabr)
 Asos rasmiy Telegram 13.4.6 ga yangilandi
 

@@ -26,7 +26,12 @@ public final class ParadoksFolders {
     private static Set<String> unreadSet() {
         Set<String> local = unreadCache;
         if (local == null) {
-            local = ParadoksConfig.unreadOnlyFolders();
+            // Telegram 13.4 has its own unread filter and the old "O'qilmagan" menu item is gone. A flag stored by an
+            // earlier version could therefore never be turned off again, so it is cleared once and ignored from now on.
+            if (!ParadoksConfig.unreadOnlyFolders().isEmpty()) {
+                ParadoksConfig.setUnreadOnlyFolders(new java.util.HashSet<String>());
+            }
+            local = new java.util.HashSet<>();
             unreadCache = local;
         }
         return local;
