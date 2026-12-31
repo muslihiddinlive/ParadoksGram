@@ -895,7 +895,6 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
     }
 
-    @Override
     private void applyGlass() {
         if (uz.paradoks.gram.ParadoksSurfaceGlass.active()) {
             markGlass(getContentView());
@@ -915,6 +914,7 @@ public class ActionBarPopupWindow extends PopupWindow {
         }
     }
 
+    @Override
     public void showAsDropDown(View anchor, int xoff, int yoff) {
         try {
             super.showAsDropDown(anchor, xoff, yoff);
