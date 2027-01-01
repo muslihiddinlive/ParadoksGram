@@ -38,9 +38,15 @@ public final class ParadoksGlassSections {
 
     /** Translucent surface with a light rim; more opaque when the system cannot blur, so text stays readable. */
     public static GradientDrawable surface(int baseColor) {
+        boolean light = !org.telegram.ui.ActionBar.Theme.isCurrentThemeDark();
+        if (light) {
+            // white glass over a white screen is invisible, so light themes get a blue tint
+            baseColor = ColorUtils.blendARGB(baseColor, 0xFF5AA7FF, 0.18f);
+        }
         GradientDrawable d = new GradientDrawable();
-        d.setColor(ColorUtils.setAlphaComponent(baseColor, ParadoksSurfaceGlass.canBlur() ? 0xB8 : 0xE6));
-        d.setStroke(Math.max(1, AndroidUtilities.dp(1)), 0x40FFFFFF);
+        int alpha = ParadoksSurfaceGlass.canBlur() ? (light ? 0xA8 : 0xB8) : 0xE6;
+        d.setColor(ColorUtils.setAlphaComponent(baseColor, alpha));
+        d.setStroke(Math.max(1, AndroidUtilities.dp(1)), light ? 0x805AA7FF : 0x40FFFFFF);
         return d;
     }
 
