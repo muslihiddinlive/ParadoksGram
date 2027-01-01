@@ -345,7 +345,7 @@ public class CustomEmojiReactionsWindow {
         if (y < 0) {
             y = 0;
         }
-        containerView.animate().translationY(y).setDuration(250).setUpdateListener(animation -> {
+        containerView.animate().translationY(y).setDuration(160).setUpdateListener(animation -> {
             containerView.invalidate();
         }).setInterpolator(CubicBezierInterpolator.DEFAULT).start();
     }
@@ -496,10 +496,10 @@ public class CustomEmojiReactionsWindow {
             valueAnimator.setDuration(420);
             valueAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
         } else if (cascadeAnimation) {
-            valueAnimator.setDuration(450);
+            valueAnimator.setDuration(220);
             valueAnimator.setInterpolator(new OvershootInterpolator(0.5f));
         } else {
-            valueAnimator.setDuration(350);
+            valueAnimator.setDuration(180);
             valueAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
         }
         containerView.invalidate();
@@ -629,7 +629,7 @@ public class CustomEmojiReactionsWindow {
                 valueAnimator.setDuration(420);
                 valueAnimator.setInterpolator(CubicBezierInterpolator.EASE_OUT_QUINT);
             } else {
-                valueAnimator.setDuration(350);
+                valueAnimator.setDuration(180);
                 valueAnimator.setInterpolator(new OvershootInterpolator(1f));
             }
             valueAnimator.start();
