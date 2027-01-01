@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- ParadoksGram splash: the ghost floats up, wakes up (eyes open) and blinks. -->
+<!-- ParadoksGram splash: the ghost floats up, wakes up (eyes open) and blinks. Wears a New Year hat. -->
 <animated-vector
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt">
@@ -21,6 +21,9 @@
                         <path android:fillColor="#0b0c0f" android:pathData="M 252,185 L 252,201 L 250,203 L 217,214 L 215,206 L 217,199 L 247,185 Z"/>
                         <path android:fillColor="#0b0c0f" android:pathData="M 171,185 L 176,185 L 208,201 L 206,213 L 202,214 L 171,201 Z"/>
                     </group>
+                    <path android:name="hat" android:fillColor="#ffffff" android:fillAlpha="0"
+                        android:strokeColor="#8a8f9c" android:strokeWidth="2" android:strokeAlpha="0" android:strokeLineJoin="round"
+                        android:pathData="M 188,137 C 196,112 222,100 242,106 C 253,109 260,114 263,121 L 252,124 C 248,120 244,119 240,120 L 242,137 Z M 184,134 L 244,134 C 250,134 250,148 244,148 L 184,148 C 178,148 178,134 184,134 Z M 251,126 a 8,8 0 1,0 16,0 a 8,8 0 1,0 -16,0 Z"/>
                 </group>
             </group>
         </vector>
@@ -65,6 +68,16 @@
             <objectAnimator android:propertyName="fillAlpha" android:duration="300"
                 android:valueFrom="0" android:valueTo="1" android:valueType="floatType"
                 android:interpolator="@android:interpolator/fast_out_slow_in"/>
+        </aapt:attr>
+    </target>
+    <target android:name="hat">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator android:propertyName="fillAlpha" android:duration="300"
+                    android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+                <objectAnimator android:propertyName="strokeAlpha" android:duration="300"
+                    android:valueFrom="0" android:valueTo="1" android:valueType="floatType"/>
+            </set>
         </aapt:attr>
     </target>
     <target android:name="eyes">
