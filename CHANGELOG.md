@@ -10,6 +10,8 @@ Versiya raqami `VERSION` faylida turadi. Har versiya uchun foydalanuvchiga ko'ri
 
 ## 3.49.1 (31-dekabr)
 Liquid Glass menyular uchun (beta), crash hisoboti yaxshilandi, eski o'qilmagan filtri tuzatildi
+## 3.49.1 (24-dekabr)
+Media bazasi ulanishiga egalik tekshiruvi va api_token qo'shildi (server yangilanishi kerak)
 
 ## 3.49.0 (11-dekabr)
 Asos rasmiy Telegram 13.4.6 ga yangilandi
