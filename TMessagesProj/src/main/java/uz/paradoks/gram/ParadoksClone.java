@@ -319,15 +319,62 @@ public final class ParadoksClone {
         final String name = title;
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle("Chatni klon qilish");
-        builder.setMessage("\"" + name + "\" chatidagi barcha xabarlar (media va fayllar bilan) yangi maxfiy guruhga forward qilinadi. "
-                + "Guruh nomi: " + cloneTitle(name) + ".\n\nKatta chatlar uchun uzoq vaqt ketishi mumkin, ilovani yopmang. Davom etamizmi?");
-        builder.setPositiveButton("Boshlash", (d, w) -> begin(fragment, account, dialogId, name));
+        builder.setMessage("\"" + name + "\" chatidagi xabarlar yangi maxfiy guruhga forward qilinadi: hammasi yoki faqat siz tanlagan turlar. "
+                + "To'liq klon nomi: " + cloneTitle(name, "_clon") + ".\n\nKatta chatlar uchun uzoq vaqt ketishi mumkin, ilovani yopmang.");
+        builder.setPositiveButton("To'liq klonlash", (d, w) -> begin(fragment, account, dialogId, name, null, "_clon"));
+        builder.setNeutralButton("Tanlab klonlash", (d, w) -> analyze(fragment, account, dialogId, name));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         fragment.showDialog(builder.create());
     }
 
-    private static String cloneTitle(String name) {
-        String suffix = "_clon";
+    private static volatile boolean analyzing;
+
+    /** Reads the history, then shows which kinds of content the chat holds. */
+    private static void analyze(BaseFragment fragment, int account, long dialogId, String title) {
+        Context context = fragment.getParentActivity();
+        if (context == null || analyzing) {
+            return;
+        }
+        analyzing = true;
+        final Job job = new Job(account, dialogId, title, null, "_clon");
+        final AlertDialog spinner = new AlertDialog(context, AlertDialog.ALERT_TYPE_SPINNER);
+        spinner.setCanceledOnTouchOutside(false);
+        spinner.setOnCancelListener(d -> job.cancelled.set(true));
+        spinner.show();
+        new Thread(() -> {
+            ArrayList<ParadoksCloneFilter.Item> found = new ArrayList<>();
+            String failure = null;
+            try {
+                TLRPC.InputPeer source = MessagesController.getInstance(account).getInputPeer(dialogId);
+                if (source == null || source instanceof TLRPC.TL_inputPeerEmpty) {
+                    throw new IOException("Chat topilmadi");
+                }
+                found = job.collect(source);
+            } catch (Throwable e) {
+                failure = Job.describe(e);
+            }
+            final ArrayList<ParadoksCloneFilter.Item> items = found;
+            final String error = failure;
+            AndroidUtilities.runOnUIThread(() -> {
+                analyzing = false;
+                spinner.dismiss();
+                if (job.cancelled.get()) {
+                    return;
+                }
+                if (error != null || items.isEmpty()) {
+                    toast(context, error != null ? error : "Forward qilinadigan xabar topilmadi");
+                    return;
+                }
+                ParadoksCloneFilter.showPicker(fragment, items,
+                        (picked, suffix) -> begin(fragment, account, dialogId, title, picked, suffix));
+            });
+        }, "ParadoksCloneScan").start();
+    }
+
+    private static String cloneTitle(String name, String suffix) {
+        if (suffix.length() > 100) {
+            suffix = suffix.substring(0, 100);
+        }
         if (name.length() + suffix.length() > 128) {
             name = name.substring(0, 128 - suffix.length());
         }
@@ -336,13 +383,18 @@ public final class ParadoksClone {
 
     // ------------------------------------------------------------------ UI
 
-    private static void begin(BaseFragment fragment, int account, long dialogId, String title) {
+    private static void begin(BaseFragment fragment, int account, long dialogId, String title,
+                              ArrayList<ParadoksCloneFilter.Item> picked, String suffix) {
         Context context = fragment.getParentActivity();
         if (context == null) {
             return;
         }
+        if (running) {
+            toast(context, "Klon qilish allaqachon davom etmoqda");
+            return;
+        }
         running = true;
-        final Job job = new Job(account, dialogId, title);
+        final Job job = new Job(account, dialogId, title, picked, suffix);
         activeJob = job;
         progressText = "Boshlanmoqda...";
         progressFraction = -1;
@@ -472,11 +524,15 @@ public final class ParadoksClone {
             upsert(r);
         }
 
-        Job(int account, long dialogId, String sourceTitle) {
+        /** Messages chosen in the picker; null for a full clone. */
+        final ArrayList<ParadoksCloneFilter.Item> preset;
+
+        Job(int account, long dialogId, String sourceTitle, ArrayList<ParadoksCloneFilter.Item> preset, String suffix) {
+            this.preset = preset;
             this.account = account;
             this.dialogId = dialogId;
             this.sourceTitle = sourceTitle;
-            this.newTitle = cloneTitle(sourceTitle);
+            this.newTitle = cloneTitle(sourceTitle, suffix);
         }
 
         void progress(String text, float fraction) {
@@ -526,7 +582,7 @@ public final class ParadoksClone {
             }
 
             // 1. every forwardable message id of the source chat
-            ArrayList<long[]> items = collect(source); // {id, grouped_id}
+            ArrayList<ParadoksCloneFilter.Item> items = preset != null ? preset : collect(source);
             if (cancelled.get()) {
                 return;
             }
@@ -577,14 +633,14 @@ public final class ParadoksClone {
             int index = 0;
             while (index < total && !cancelled.get()) {
                 int end = Math.min(index + FORWARD_CHUNK, total);
-                while (end < total && end - 1 > index && items.get(end - 1)[1] != 0 && items.get(end - 1)[1] == items.get(end)[1]) {
+                while (end < total && end - 1 > index && items.get(end - 1).groupedId != 0 && items.get(end - 1).groupedId == items.get(end).groupedId) {
                     end--;
                 }
                 TLRPC.TL_messages_forwardMessages req = new TLRPC.TL_messages_forwardMessages();
                 req.from_peer = source;
                 req.to_peer = target;
                 for (int i = index; i < end; i++) {
-                    req.id.add((int) items.get(i)[0]);
+                    req.id.add(items.get(i).id);
                     req.random_id.add(random.nextLong());
                 }
                 int count = end - index;
@@ -608,9 +664,9 @@ public final class ParadoksClone {
             }
         }
 
-        /** Reads the whole history page by page and returns {id, grouped_id} of forwardable messages, oldest first. */
-        private ArrayList<long[]> collect(TLRPC.InputPeer source) throws Exception {
-            ArrayList<long[]> items = new ArrayList<>();
+        /** Reads the whole history page by page and returns the forwardable messages, oldest first. */
+        private ArrayList<ParadoksCloneFilter.Item> collect(TLRPC.InputPeer source) throws Exception {
+            ArrayList<ParadoksCloneFilter.Item> items = new ArrayList<>();
             int offsetId = 0;
             int seen = 0;
             while (!cancelled.get()) {
@@ -640,7 +696,7 @@ public final class ParadoksClone {
                     if (m instanceof TLRPC.TL_messageEmpty || m instanceof TLRPC.TL_messageService || m.noforwards) {
                         continue;
                     }
-                    items.add(new long[]{m.id, m.grouped_id});
+                    items.add(ParadoksCloneFilter.itemOf(m));
                 }
                 seen += res.messages.size();
                 if (minId == Integer.MAX_VALUE || (offsetId != 0 && minId >= offsetId)) {
@@ -651,7 +707,7 @@ public final class ParadoksClone {
                         res.count > 0 ? Math.min(1f, seen / (float) res.count) : -1);
                 Thread.sleep(0);
             }
-            Collections.sort(items, (a, b) -> Long.compare(a[0], b[0]));
+            Collections.sort(items, (a, b) -> Integer.compare(a.id, b.id));
             return items;
         }
 
