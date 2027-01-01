@@ -514,7 +514,7 @@ public final class ParadoksConfig {
 
     /** Glass transparency of menus, dialogs and sheets: 0 solid, 100 fully clear. */
     public static int glassTransparency() {
-        return prefs().getInt("glass_transparency", 30);
+        return prefs().getInt("glass_transparency", 55);
     }
 
     public static void setGlassTransparency(int value) {

@@ -150,6 +150,15 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
     }
 
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint glassRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+    /** Same glass as the menus, a little denser so the row stands out. */
+    private static int glassAlpha(int alpha) {
+        if (!uz.paradoks.gram.ParadoksSurfaceGlass.active()) {
+            return alpha;
+        }
+        return alpha * Math.min(255, uz.paradoks.gram.ParadoksSurfaceGlass.alpha() + 40) / 255;
+    }
     private final Paint leftShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG),
             rightShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float leftAlpha, rightAlpha;
@@ -739,10 +748,20 @@ public class ReactionsContainerLayout extends FrameLayout implements Notificatio
                     AndroidUtilities.rectTmp2.inset(-dp(8), -dp(8));
 
                     blurredBackgroundDrawable.setBounds(AndroidUtilities.rectTmp2);
-                    blurredBackgroundDrawable.setAlpha(bgPaint.getAlpha());
+                    blurredBackgroundDrawable.setAlpha(glassAlpha(bgPaint.getAlpha()));
                     blurredBackgroundDrawable.draw(canvas);
                 } else {
+                    final int solid = bgPaint.getAlpha();
+                    bgPaint.setAlpha(glassAlpha(solid));
                     canvas.drawRoundRect(rect, radius, radius, bgPaint);
+                    bgPaint.setAlpha(solid);
+                }
+                if (uz.paradoks.gram.ParadoksSurfaceGlass.active()) {
+                    // thin light rim: keeps the reaction row distinct from the menu below it
+                    glassRimPaint.setStyle(Paint.Style.STROKE);
+                    glassRimPaint.setStrokeWidth(dp(1));
+                    glassRimPaint.setColor(0x40ffffff);
+                    canvas.drawRoundRect(rect, radius, radius, glassRimPaint);
                 }
             }
 
