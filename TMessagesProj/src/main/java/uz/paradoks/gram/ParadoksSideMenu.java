@@ -88,9 +88,15 @@ public class ParadoksSideMenu {
         root.setOnClickListener(v -> close(null));
 
         panel = new FrameLayout(context);
-        panel.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        final boolean glass = ParadoksGlassSections.active(ParadoksGlassSections.SIDE_MENU);
+        if (glass) {
+            // no elevation: its shadow would show through the translucent panel
+            panel.setBackground(ParadoksGlassSections.surface(Theme.getColor(Theme.key_windowBackgroundWhite)));
+        } else {
+            panel.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+            panel.setElevation(dp(8));
+        }
         panel.setClickable(true);
-        panel.setElevation(dp(8));
         root.addView(panel, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
 
         ScrollView scroll = new ScrollView(context);
@@ -173,6 +179,10 @@ public class ParadoksSideMenu {
             window.setDimAmount(0.5f);
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             window.setGravity(Gravity.START | Gravity.TOP);
+            if (glass) {
+                window.setDimAmount(0.2f);
+                ParadoksGlassSections.blurBehind(window);
+            }
         }
         dialog.setCanceledOnTouchOutside(true);
         dialog.setOnKeyListener((d, keyCode, event) -> {

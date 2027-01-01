@@ -18,7 +18,7 @@ public final class ParadoksSurfaceGlass {
     private static final int MAX_WITHOUT_BLUR = 35;
 
     public static boolean active() {
-        return LiteMode.isEnabledSetting(LiteMode.FLAG_LIQUID_GLASS);
+        return ParadoksGlassSections.active(ParadoksGlassSections.MENUS);
     }
 
     public static boolean canBlur() {

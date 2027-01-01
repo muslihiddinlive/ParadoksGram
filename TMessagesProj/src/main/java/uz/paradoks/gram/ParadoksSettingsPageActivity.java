@@ -291,6 +291,10 @@ public class ParadoksSettingsPageActivity extends BaseFragment {
                     }
                     askRestart();
                 });
+                check("Glass: menyu va oynalar", () -> ParadoksGlassSections.isOn(ParadoksGlassSections.MENUS),
+                        v -> ParadoksGlassSections.set(ParadoksGlassSections.MENUS, v));
+                check("Glass: yon menyu", () -> ParadoksGlassSections.isOn(ParadoksGlassSections.SIDE_MENU),
+                        v -> ParadoksGlassSections.set(ParadoksGlassSections.SIDE_MENU, v));
                 value("Shisha shaffofligi", () -> ParadoksConfig.glassTransparency() + "%", this::showTransparencyDialog);
                 value("Qurilma", this::glassSupportText, () -> {
                 });
