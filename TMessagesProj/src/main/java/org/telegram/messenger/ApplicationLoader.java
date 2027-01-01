@@ -300,6 +300,7 @@ public class ApplicationLoader extends Application {
         }
 
         super.onCreate();
+        AndroidUtilities.runOnUIThread(uz.paradoks.gram.ParadoksModeration::resumeReadOnly, 15000); // ParadoksGram: muddatli .ro
         Utilities.globalQueue.postRunnable(uz.paradoks.gram.ParadoksDeleted::resumePendingMedia, 20000);
         // Update check moved to LaunchActivity.onResume(): fires as soon as the person actually opens the
         // app's UI, instead of waiting here, and runs again on every later resume (still gated by

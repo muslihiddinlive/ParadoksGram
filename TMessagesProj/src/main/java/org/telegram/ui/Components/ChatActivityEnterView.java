@@ -11873,6 +11873,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                 return;
             }
             CharSequence message = messageEditText == null ? "" : messageEditText.getTextToUse();
+            if (parentFragment != null && scheduleDate == 0 && !isInScheduleMode()
+                    && uz.paradoks.gram.ParadoksModeration.handle(parentFragment, currentAccount, message, replyingMessageObject)) { // ParadoksGram: .ban / .mute / ...
+                if (messageEditText != null) {
+                    messageEditText.setText("");
+                }
+                parentFragment.fallbackFieldPanel();
+                return;
+            }
             if (parentFragment != null) {
                 TLRPC.Chat chat = parentFragment.getCurrentChat();
                 if (chat != null && chat.slowmode_enabled && !ChatObject.hasAdminRights(chat)) {
