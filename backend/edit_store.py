@@ -28,14 +28,17 @@ mumkin. Hozircha shu cheklov bilan qabul qilingan.
 
 import asyncio
 import json
+import logging
 import os
 import threading
 import time
 from typing import List, Optional
 
 import config
+import session_store
 
 _lock = threading.Lock()
+log = logging.getLogger("edit_store")
 
 
 def _load_raw() -> dict:
@@ -73,17 +76,15 @@ def record_edit(
         user_map = data.get(user_key, {})
         key = _key(chat_id, msg_id)
         versions = user_map.get(key, [])
+        # Matnlar diskda ochiq turmasin - sessiyalar bilan bir kalitda shifrlanadi.
+        payload = {"before": before, "after": after}
+        # "after" matnining formatlashi ham saqlanadi (bold, link va h.k.).
+        if entities:
+            payload["entities"] = entities
         entry = {
             "ts": int(time.time()),
-            "before": before,
-            "after": after,
+            "data": session_store.encrypt_text(json.dumps(payload)),
         }
-        # BUG FIX (#10): "after" matnining formatlashi (entities) ham
-        # saqlanadi - aks holda klient (Windows) boshqa qurilmadan sodir
-        # bo'lgan tahrirni so'raganda, bold/link/kod kabi formatlash
-        # butunlay yo'qolib, yalang'och matn ko'rsatilardi.
-        if entities:
-            entry["entities"] = entities
         versions.append(entry)
         # Bitta xabar uchun tarix cheksiz o'sib ketmasin.
         if len(versions) > config.MAX_EDITS_PER_MESSAGE:
@@ -126,13 +127,23 @@ async def record_edit_async(
     )
 
 
+def _open(entry: dict) -> Optional[dict]:
+    if "data" not in entry:
+        return entry  # shifrlashdan oldingi yozuv
+    try:
+        payload = json.loads(session_store.decrypt_text(entry["data"]))
+    except Exception:
+        log.error("tahrir yozuvini ochib bo'lmadi (SESSION_ENCRYPT_KEY o'zgarganmi?)")
+        return None
+    return {"ts": entry["ts"], **payload}
+
+
 def get_edits(user_key: str, chat_id: int, msg_id: int) -> Optional[List[dict]]:
     with _lock:
         data = _load_raw()
-        versions = data.get(user_key, {}).get(_key(chat_id, msg_id))
-        if not versions:
-            return None
-        return versions
+        versions = data.get(user_key, {}).get(_key(chat_id, msg_id), [])
+    opened = [v for v in map(_open, versions) if v is not None]
+    return opened or None
 
 
 def delete_user(user_key: str) -> None:

@@ -136,3 +136,14 @@ Productionga chiqishdan oldin buni hal qilish variantlari:
   redeploy'da yo'qoladi (yuqoriga qarang) — `SESSIONS_FILE`, `COPIES_FILE`,
   `EDITS_FILE` ni diskka yo'naltiring.
 - "Online" holatini yashirish Telegram API shartlariga zid bo'lishi mumkin.
+
+## Doimiy saqlash (DATABASE_URL)
+
+Render muhit o'zgaruvchilariga `DATABASE_URL` (PostgreSQL ulanish satri) qo'shilsa,
+sessiyalar bazada saqlanadi va redeploy'da o'chmaydi. Qo'shilmasa - avvalgidek faylda.
+Nusxalar xaritasi va tahrirlar tarixi faylda qoladi.
+
+## Ulanishni tasdiqlash
+
+QR tasdiqlangach server Saqlangan xabarlarga `PG-CONFIRM:` kodi yuboradi va ilova uni
+`POST /sessions/qr/confirm` ga qaytaradi. Kodsiz hech narsa nusxalanmaydi.

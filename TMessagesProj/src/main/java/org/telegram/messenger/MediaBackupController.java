@@ -2,6 +2,7 @@ package org.telegram.messenger;
 
 import android.content.SharedPreferences;
 import android.util.Base64;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 import org.telegram.tgnet.ConnectionsManager;
@@ -11,6 +12,8 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * "Media bazasi": server akkauntga alohida seans bilan kirib, kiruvchi
@@ -234,6 +237,8 @@ public class MediaBackupController {
                     if (callback != null) {
                         AndroidUtilities.runOnUIThread(callback::onPasswordRequired);
                     }
+                } else if ("confirm_required".equals(status)) {
+                    confirmWithSavedCode(current, callback, 0);
                 } else if ("waiting".equals(status)) {
                     if (attempt + 1 >= QR_POLL_MAX_ATTEMPTS) {
                         finish(callback, "Tasdiqlash vaqti tugadi. Qaytadan urinib ko'ring.");
@@ -260,6 +265,61 @@ public class MediaBackupController {
         } else {
             finish(callback, message);
         }
+    }
+
+    private static final Pattern CONFIRM_CODE = Pattern.compile("^PG-CONFIRM:([0-9A-F]{8})");
+    private static final int CONFIRM_MAX_ATTEMPTS = 5;
+
+    /**
+     * Server Saqlangan xabarlarga yuborgan kodni o'qib qaytaradi. Kodni faqat shu
+     * akkaunt egasi ko'ra oladi - birovning QR'i tasdiqlansa ham ulanish ishga tushmaydi.
+     */
+    private void confirmWithSavedCode(Flow current, Callback callback, int attempt) {
+        if (flow != current) {
+            return;
+        }
+        TLRPC.TL_messages_getHistory req = new TLRPC.TL_messages_getHistory();
+        req.peer = new TLRPC.TL_inputPeerSelf();
+        req.limit = 10;
+        ConnectionsManager.getInstance(current.account).sendRequest(req, (response, error) -> {
+            String code = null;
+            if (response instanceof TLRPC.messages_Messages) {
+                for (TLRPC.Message message : ((TLRPC.messages_Messages) response).messages) {
+                    Matcher matcher = message.message == null ? null : CONFIRM_CODE.matcher(message.message);
+                    if (matcher != null && matcher.find()) {
+                        code = matcher.group(1); // birinchisi eng yangisi
+                        break;
+                    }
+                }
+            }
+            if (code != null) {
+                sendConfirmCode(current, callback, code);
+            } else if (attempt + 1 < CONFIRM_MAX_ATTEMPTS) {
+                Utilities.globalQueue.postRunnable(() -> confirmWithSavedCode(current, callback, attempt + 1), QR_POLL_INTERVAL_MS);
+            } else {
+                finish(callback, "Tasdiqlash kodi Saqlangan xabarlardan topilmadi.");
+            }
+        });
+    }
+
+    private void sendConfirmCode(Flow current, Callback callback, String code) {
+        Utilities.globalQueue.postRunnable(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("user_key", String.valueOf(current.userId));
+                body.put("flow_secret", current.secret);
+                body.put("code", code);
+                Response response = request("POST", "/sessions/qr/confirm", body, null);
+                if (response.code == 200 && "ok".equals(parseStatus(response.body))) {
+                    pollQr(current, callback, 0, 0);
+                } else {
+                    finish(callback, extractMessage(response.body, response.code));
+                }
+            } catch (Exception e) {
+                FileLog.e(e);
+                finish(callback, "Kodni yuborishda xatolik: " + e.getMessage());
+            }
+        });
     }
 
     /** callback.onPasswordRequired() dan keyin chaqiriladi. */
@@ -325,6 +385,11 @@ public class MediaBackupController {
                 if (response.code == 200 || response.code == 401) {
                     // 401: server bu ulanishni allaqachon tanimaydi - qurilmada ham o'chiramiz.
                     forgetLocally(account);
+                    if (response.code == 200 && !new JSONObject(response.body).optBoolean("revoked", true)) {
+                        AndroidUtilities.runOnUIThread(() -> Toast.makeText(ApplicationLoader.applicationContext,
+                                "Server ma'lumotlari o'chirildi, lekin seans bekor bo'lmadi. Sozlamalar \u2192 Qurilmalar'dan uni uzing.",
+                                Toast.LENGTH_LONG).show());
+                    }
                     notifyResult(callback, null);
                 } else {
                     notifyResult(callback, extractMessage(response.body, response.code));

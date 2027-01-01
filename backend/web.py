@@ -1,7 +1,8 @@
 """ParadoksGram ilovasi shu API orqali media-backup'ni boshqaradi.
 
 Ulanish: /sessions/qr/start -> ilova auth.acceptLoginToken bilan
-tasdiqlaydi -> /sessions/qr/poll (kerak bo'lsa /sessions/qr/password).
+tasdiqlaydi -> /sessions/qr/poll (kerak bo'lsa /sessions/qr/password) ->
+/sessions/qr/confirm (Saqlangan xabarlarga kelgan kod).
 poll "connected" bilan birga api_token qaytaradi.
 
 /sessions/{user_key}/... manzillarining HAMMASI
@@ -177,6 +178,17 @@ def build_app(manager: SessionManager) -> web.Application:
         status_code = 200 if result["status"] == "ok" else 502
         return web.json_response(result, status=status_code)
 
+    async def qr_confirm(request: web.Request) -> web.Response:
+        data = await _read_json(request)
+        result = await qr_login.confirm(
+            _user_key(data.get("user_key")),
+            _secret(data, "flow_secret"),
+            _secret(data, "code"),
+            request.app["manager"],
+        )
+        status_code = 200 if result["status"] == "ok" else 502
+        return web.json_response(result, status=status_code)
+
     async def set_target(request: web.Request) -> web.Response:
         user_key = _owner(request)
         data = await _read_json(request)
@@ -224,6 +236,7 @@ def build_app(manager: SessionManager) -> web.Application:
     app.router.add_post("/sessions/qr/start", qr_start)
     app.router.add_post("/sessions/qr/poll", qr_poll)
     app.router.add_post("/sessions/qr/password", qr_password)
+    app.router.add_post("/sessions/qr/confirm", qr_confirm)
     app.router.add_post("/sessions/{user_key}/target", set_target)
     app.router.add_get("/sessions/{user_key}/status", status)
     app.router.add_post("/sessions/{user_key}/disconnect", disconnect)

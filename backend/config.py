@@ -26,6 +26,10 @@ PORT = int(os.environ.get("PORT", 8080))
 # bu fayl o'chib ketadi - README'dagi eslatmaga qarang)
 SESSIONS_FILE = os.environ.get("SESSIONS_FILE", "sessions.json")
 
+# Berilsa (PostgreSQL ulanish satri), sessiyalar faylda emas, bazada saqlanadi
+# va redeploy'da o'chmaydi.
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+
 # "Manba xabar -> backup nusxa" moslashtirish xaritasi saqlanadigan fayl
 # (copy_store.py). Xuddi SESSIONS_FILE kabi Render bepul diskida vaqtinchalik.
 COPIES_FILE = os.environ.get("COPIES_FILE", "copies.json")

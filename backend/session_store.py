@@ -9,6 +9,7 @@ api_token'ning o'zi hech qachon saqlanmaydi - faqat xeshi. Token egasi
 "Authorization: Bearer <token>" sifatida yuboradi.
 """
 
+import copy
 import hashlib
 import hmac
 import json
@@ -32,7 +33,51 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def encrypt_text(text: str) -> str:
+    return _fernet.encrypt(text.encode()).decode()
+
+
+def decrypt_text(token: str) -> str:
+    return _fernet.decrypt(token.encode()).decode()
+
+
+# Baza rejimida: bir marta o'qiladi, keyin har bir o'zgarish bazaga yoziladi.
+_db_cache: Optional[dict] = None
+
+
+def _db_connect():
+    import psycopg
+
+    conn = psycopg.connect(config.DATABASE_URL, connect_timeout=10)
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS paradoks_state (key text PRIMARY KEY, value text NOT NULL)")
+    return conn
+
+
+def _db_load() -> dict:
+    global _db_cache
+    if _db_cache is None:
+        # Xato bo'lsa ko'tariladi: bo'sh holat deb ustidan yozib yubormaymiz.
+        with _db_connect() as conn:
+            row = conn.execute(
+                "SELECT value FROM paradoks_state WHERE key = 'sessions'").fetchone()
+        _db_cache = json.loads(row[0]) if row else {}
+    return copy.deepcopy(_db_cache)
+
+
+def _db_save(data: dict) -> None:
+    global _db_cache
+    with _db_connect() as conn:
+        conn.execute(
+            "INSERT INTO paradoks_state (key, value) VALUES ('sessions', %s) "
+            "ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value",
+            (json.dumps(data),))
+    _db_cache = copy.deepcopy(data)
+
+
 def _load_raw() -> dict:
+    if config.DATABASE_URL:
+        return _db_load()
     if not os.path.exists(config.SESSIONS_FILE):
         return {}
     try:
@@ -51,6 +96,9 @@ def _load_raw() -> dict:
 
 
 def _save_raw(data: dict) -> None:
+    if config.DATABASE_URL:
+        _db_save(data)
+        return
     os.makedirs(os.path.dirname(os.path.abspath(config.SESSIONS_FILE)), exist_ok=True)
     tmp_path = config.SESSIONS_FILE + ".tmp"
     fd = os.open(tmp_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

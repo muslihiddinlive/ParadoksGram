@@ -7,6 +7,21 @@ from conftest import REAL_SLEEP, FakeClient, FakeQR, call, run, settle
 USER, OTHER, TARGET = 111, 222, -1001234567890
 
 
+def sent_code(client):
+    for peer, text in reversed(client.sent):
+        if peer == "me" and text.startswith("PG-CONFIRM:"):
+            return text.split(":", 1)[1].split()[0]
+    return None
+
+
+async def confirm_code(app, client, user, secret):
+    code = sent_code(client)
+    if code:
+        await call(app, "POST", "/sessions/qr/confirm",
+                   {"user_key": str(user), "flow_secret": secret, "code": code})
+        await settle()
+
+
 async def connect_user(app, clients, user=USER, target=TARGET, client=None, qr=None,
                        known=True, poll=True):
     c = client or FakeClient()
@@ -21,6 +36,7 @@ async def connect_user(app, clients, user=USER, target=TARGET, client=None, qr=N
     if not c.qr.needs_password:
         c.qr.done.set()
     await settle()
+    await confirm_code(app, c, user, secret)
     result = None
     if poll:
         result = await call(app, "POST", "/sessions/qr/poll",
@@ -116,6 +132,7 @@ def test_flow_secret_is_required_and_bound_to_user(app, clients):
         secret = r.data["flow_secret"]
         c.qr.done.set()
         await settle()
+        await confirm_code(app, c, USER, secret)
         for body in ({"user_key": "111"}, {"user_key": "111", "flow_secret": ""},
                      {"user_key": "111", "flow_secret": 5}):
             assert (await call(app, "POST", "/sessions/qr/poll", body)).status == 400
@@ -145,6 +162,7 @@ def test_starting_again_does_not_cancel_someone_elses_flow(app, clients):
         await call(app, "POST", "/sessions/qr/start", {"user_key": "111", "target_chat_id": TARGET})
         c1.qr.done.set()
         await settle()
+        await confirm_code(app, c1, USER, r1.data["flow_secret"])
         p = await call(app, "POST", "/sessions/qr/poll",
                        {"user_key": "111", "flow_secret": r1.data["flow_secret"]})
         assert p.data["status"] == "connected"
@@ -174,6 +192,7 @@ def test_two_factor_flow_with_attempt_limit(app, clients):
                         {"user_key": "111", "flow_secret": secret, "password": "pw"})
         assert ok.status == 200
         await settle()
+        await confirm_code(app, c, USER, secret)
         p = await call(app, "POST", "/sessions/qr/poll", {"user_key": "111", "flow_secret": secret})
         assert p.data["status"] == "connected" and p.data["api_token"]
         await app["manager"].shutdown()
@@ -251,6 +270,7 @@ def test_legacy_stored_session_is_revoked_when_user_reconnects(app, clients):
         r = await call(app, "POST", "/sessions/qr/start", {"user_key": "111", "target_chat_id": TARGET})
         c.qr.done.set()
         await settle()
+        await confirm_code(app, c, USER, r.data["flow_secret"])
         assert old.logged_out
         await app["manager"].shutdown()
     run(go())
@@ -326,6 +346,7 @@ def test_qt_style_float_chat_id_is_accepted(app, clients):
         assert r.status == 200
         c.qr.done.set()
         await settle()
+        await confirm_code(app, c, USER, r.data["flow_secret"])
         p = await call(app, "POST", "/sessions/qr/poll",
                        {"user_key": "111", "flow_secret": r.data["flow_secret"]})
         assert p.data["status"] == "connected"
@@ -426,3 +447,49 @@ def test_start_is_rate_limited_per_ip(app, clients, monkeypatch):
         fresh = await call(app2, "POST", "/sessions/qr/start", body, ip="8.8.8.8")
         assert fresh.status == 200
     run(go())
+
+
+def test_nothing_is_forwarded_until_the_code_is_confirmed(app, clients):
+    """Fishing: hujumchida flow_secret bor, lekin qurbonning Saqlangan xabarlari yo'q."""
+    async def go():
+        c = FakeClient()
+        c.me_id, c.qr, c.known = USER, FakeQR(), {TARGET}
+        clients.append(c)
+        r = await call(app, "POST", "/sessions/qr/start", {"user_key": "111", "target_chat_id": TARGET})
+        secret = r.data["flow_secret"]
+        c.qr.done.set()
+        await settle()
+        body = {"user_key": "111", "flow_secret": secret}
+        p = await call(app, "POST", "/sessions/qr/poll", body)
+        assert p.data == {"status": "confirm_required"}
+        assert session_store.list_user_keys() == [] and c.handlers == []
+        assert [peer for peer, _ in c.sent] == ["me"]
+        for _ in range(config.MAX_PASSWORD_ATTEMPTS):
+            bad = await call(app, "POST", "/sessions/qr/confirm", dict(body, code="noto'g'ri\u00e9"))
+            assert bad.status == 502
+        assert c.logged_out
+        assert (await call(app, "POST", "/sessions/qr/poll", body)).data["status"] == "error"
+        assert session_store.list_user_keys() == []
+    run(go())
+
+
+def test_failed_attempts_do_not_use_up_the_limit(app, clients):
+    async def go():
+        for _ in range(config.MAX_FLOWS_PER_USER + 2):
+            c = FakeClient()
+            c.me_id, c.qr, c.known = OTHER, FakeQR(), {TARGET}
+            clients.append(c)
+            r = await call(app, "POST", "/sessions/qr/start", {"user_key": "111", "target_chat_id": TARGET})
+            assert r.status == 200, r.data
+            c.qr.done.set()
+            await settle()
+            assert c.logged_out
+    run(go())
+
+
+def test_edit_texts_are_encrypted_on_disk():
+    import edit_store
+    edit_store.record_edit("111", 1, 2, "maxfiy-eski", "maxfiy-yangi")
+    with open(config.EDITS_FILE, encoding="utf-8") as f:
+        assert "maxfiy" not in f.read()
+    assert edit_store.get_edits("111", 1, 2)[0]["before"] == "maxfiy-eski"
