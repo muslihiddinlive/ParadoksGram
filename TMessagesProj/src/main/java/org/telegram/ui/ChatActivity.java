@@ -9246,10 +9246,6 @@ public class ChatActivity extends BaseFragment implements
             });
         }
 
-        if (uz.paradoks.gram.ParadoksSnowView.inSeason()) {
-            contentView.addView(new uz.paradoks.gram.ParadoksSnowView(context, chatInputViewsContainer), LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        }
-
         return fragmentView;
     }
 
@@ -18391,11 +18387,6 @@ public class ChatActivity extends BaseFragment implements
     }
 
     public class ChatActivityFragmentView extends SizeNotifierFrameLayout {
-        @Override
-        protected boolean hasOwnSnow() {
-            return uz.paradoks.gram.ParadoksSnowView.inSeason();
-        }
-
 
         @Override
         public int measureKeyboardHeight() {
