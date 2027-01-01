@@ -200,7 +200,17 @@ public class ParadoksSideMenu {
 
     private View buildHeader(final Context context, final int account, final LinearLayout accountsBox) {
         FrameLayout header = new FrameLayout(context);
-        header.setBackgroundColor(Theme.getColor(Theme.key_avatar_backgroundActionBarBlue));
+        if (ParadoksGlassSections.active(ParadoksGlassSections.SIDE_MENU)) {
+            // blue glass with a bright rim, so the header stands apart from the panel below
+            android.graphics.drawable.GradientDrawable top = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xE03B8CE8, 0xC46C5CF0});
+            float r = dp(22);
+            top.setCornerRadii(new float[]{0, 0, 0, 0, r, r, r, r});
+            top.setStroke(Math.max(1, dp(1)), 0x80FFFFFF);
+            header.setBackground(top);
+        } else {
+            header.setBackgroundColor(Theme.getColor(Theme.key_avatar_backgroundActionBarBlue));
+        }
 
         // expand / collapse the account list - shared by the arrow and by tapping the info block
         final TextView arrow = new TextView(context);

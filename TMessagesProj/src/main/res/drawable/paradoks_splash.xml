@@ -21,13 +21,6 @@
                         <path android:fillColor="#0b0c0f" android:pathData="M 252,185 L 252,201 L 250,203 L 217,214 L 215,206 L 217,199 L 247,185 Z"/>
                         <path android:fillColor="#0b0c0f" android:pathData="M 171,185 L 176,185 L 208,201 L 206,213 L 202,214 L 171,201 Z"/>
                     </group>
-                    <!-- New Year hat: cone, brim, pom-pom, each drawn over the previous one -->
-                    <path android:fillColor="#ffffff" android:strokeColor="#8a8f9c" android:strokeWidth="2" android:strokeLineJoin="round"
-                        android:pathData="M 184,140 C 188,112 208,96 230,97 C 250,98 262,112 266,132 L 254,135 C 251,124 247,119 240,118 C 242,125 243,132 243,140 Z"/>
-                    <path android:fillColor="#ffffff" android:strokeColor="#8a8f9c" android:strokeWidth="2"
-                        android:pathData="M 185,132 L 242,132 C 252,132 252,148 242,148 L 185,148 C 175,148 175,132 185,132 Z"/>
-                    <path android:fillColor="#ffffff" android:strokeColor="#8a8f9c" android:strokeWidth="2"
-                        android:pathData="M 260,127 C 272,127 272,145 260,145 C 248,145 248,127 260,127 Z"/>
                 </group>
             </group>
         </vector>
