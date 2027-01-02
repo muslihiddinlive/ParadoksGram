@@ -475,10 +475,29 @@ public class ParadoksSideMenu {
         }
 
         row.setOnClickListener(v -> close(action));
-        parent.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+        if (ParadoksGlassSections.active(ParadoksGlassSections.SIDE_MENU)) {
+            // every item is its own liquid glass card
+            boolean dark = Theme.isCurrentThemeDark();
+            android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    dark ? new int[]{0x24FFFFFF, 0x0AFFFFFF} : new int[]{0x12000000, 0x08000000});
+            card.setCornerRadius(dp(16));
+            card.setStroke(Math.max(1, dp(1)), dark ? 0x2BFFFFFF : 0x1F000000);
+            row.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.getColor(Theme.key_listSelector)), card, null));
+            row.setPadding(dp(10), 0, dp(12), 0);
+            rp.setMargins(dp(8), dp(3), dp(8), dp(3));
+        }
+        parent.addView(row, rp);
     }
 
     private void addDivider(LinearLayout parent, Context context) {
+        if (ParadoksGlassSections.active(ParadoksGlassSections.SIDE_MENU)) {
+            // cards already separate the items; a little space marks the groups
+            parent.addView(new View(context), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
+            return;
+        }
         View divider = new View(context);
         divider.setBackgroundColor(Theme.getColor(Theme.key_divider));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1);
