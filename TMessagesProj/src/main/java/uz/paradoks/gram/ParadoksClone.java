@@ -317,17 +317,55 @@ public final class ParadoksClone {
             title = name != null && !name.isEmpty() ? name : "chat";
         }
         final String name = title;
+        final String key = resumeKey(account, dialogId);
+        final String saved = historyPrefs().getString(key, null);
+        if (saved != null) {
+            AlertDialog.Builder resume = new AlertDialog.Builder(context);
+            resume.setTitle("Tugallanmagan klon bor");
+            resume.setMessage("To'xtagan joyidan davom ettirilsinmi?");
+            resume.setPositiveButton("Davom ettirish", (d, w) -> resume(fragment, account, dialogId, name, saved));
+            resume.setNeutralButton("Yangidan", (d, w) -> {
+                historyPrefs().edit().remove(key).apply();
+                AndroidUtilities.runOnUIThread(() -> start(fragment, account, dialogId), 300);
+            });
+            resume.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+            fragment.showDialog(resume.create());
+            return;
+        }
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle("Chatni klon qilish");
         builder.setMessage("\"" + name + "\" chatidagi xabarlar yangi maxfiy guruhga forward qilinadi: hammasi yoki faqat siz tanlagan turlar. "
                 + "To'liq klon nomi: " + cloneTitle(name, "_clon") + ".\n\nKatta chatlar uchun uzoq vaqt ketishi mumkin, ilovani yopmang.");
-        builder.setPositiveButton("To'liq klonlash", (d, w) -> begin(fragment, account, dialogId, name, null, "_clon"));
+        builder.setPositiveButton("To'liq klonlash", (d, w) -> begin(fragment, account, dialogId, name, null, "_clon", 0));
         builder.setNeutralButton("Tanlab klonlash", (d, w) -> analyze(fragment, account, dialogId, name));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         fragment.showDialog(builder.create());
     }
 
     private static volatile boolean analyzing;
+
+    private static String resumeKey(int account, long dialogId) {
+        return "clone_resume_" + account + "_" + dialogId;
+    }
+
+    /** saved: target chat id, then the remaining "message:album" pairs. */
+    private static void resume(BaseFragment fragment, int account, long dialogId, String title, String saved) {
+        ArrayList<ParadoksCloneFilter.Item> items = new ArrayList<>();
+        long target = 0;
+        try {
+            String[] parts = saved.split("\n");
+            target = Long.parseLong(parts[0]);
+            for (String pair : parts[1].split(",")) {
+                String[] p = pair.split(":");
+                items.add(new ParadoksCloneFilter.Item(Integer.parseInt(p[0]), Long.parseLong(p[1])));
+            }
+        } catch (Throwable e) {
+            historyPrefs().edit().remove(resumeKey(account, dialogId)).apply();
+            toast(fragment.getParentActivity(), "Saqlangan holat buzilgan, qaytadan boshlang");
+            return;
+        }
+        begin(fragment, account, dialogId, title, items, "_clon", target);
+    }
 
     /** Reads the history, then shows which kinds of content the chat holds. */
     private static void analyze(BaseFragment fragment, int account, long dialogId, String title) {
@@ -366,7 +404,7 @@ public final class ParadoksClone {
                     return;
                 }
                 ParadoksCloneFilter.showPicker(fragment, items,
-                        (picked, suffix) -> begin(fragment, account, dialogId, title, picked, suffix));
+                        (picked, suffix, target) -> begin(fragment, account, dialogId, title, picked, suffix, target));
             });
         }, "ParadoksCloneScan").start();
     }
@@ -384,7 +422,7 @@ public final class ParadoksClone {
     // ------------------------------------------------------------------ UI
 
     private static void begin(BaseFragment fragment, int account, long dialogId, String title,
-                              ArrayList<ParadoksCloneFilter.Item> picked, String suffix) {
+                              ArrayList<ParadoksCloneFilter.Item> picked, String suffix, long target) {
         Context context = fragment.getParentActivity();
         if (context == null) {
             return;
@@ -395,6 +433,11 @@ public final class ParadoksClone {
         }
         running = true;
         final Job job = new Job(account, dialogId, title, picked, suffix);
+        job.targetId = target;
+        if (target != 0) {
+            TLRPC.Chat chat = MessagesController.getInstance(account).getChat(target);
+            job.newTitle = chat != null ? chat.title : job.newTitle;
+        }
         activeJob = job;
         progressText = "Boshlanmoqda...";
         progressFraction = -1;
@@ -498,7 +541,9 @@ public final class ParadoksClone {
         final int account;
         final long dialogId;
         final String sourceTitle;
-        final String newTitle;
+        String newTitle;
+        /** Existing group to forward into; 0 creates a new one. */
+        long targetId;
         final AtomicBoolean cancelled = new AtomicBoolean(false);
         final SecureRandom random = new SecureRandom();
         ProgressListener listener;
@@ -552,7 +597,7 @@ public final class ParadoksClone {
                 result.ok = false;
                 result.error = describe(e);
             }
-            result.newChatId = newChatId;
+            result.newChatId = targetId != 0 ? targetId : newChatId;
             result.newTitle = newTitle;
             result.forwarded = forwarded;
             result.failed = failed;
@@ -590,7 +635,14 @@ public final class ParadoksClone {
                 throw new IOException("Forward qilinadigan xabar topilmadi");
             }
 
-            // 2. the new private supergroup
+            // 2. an existing group, or a new private supergroup
+            TLRPC.InputPeer target;
+            if (targetId != 0) {
+                target = MessagesController.getInstance(account).getInputPeer(-targetId);
+                if (target == null || target instanceof TLRPC.TL_inputPeerEmpty) {
+                    throw new IOException("Guruh topilmadi");
+                }
+            } else {
             progress("Yangi guruh yaratilmoqda...", -1);
             TLRPC.TL_channels_createChannel create = new TLRPC.TL_channels_createChannel();
             create.megagroup = true;
@@ -623,14 +675,17 @@ public final class ParadoksClone {
             newChatId = newChat.id;
             saveRecord("running", null);
             MessagesController.getInstance(account).processUpdates(updates, false);
-            TLRPC.TL_inputPeerChannel target = new TLRPC.TL_inputPeerChannel();
-            target.channel_id = newChat.id;
-            target.access_hash = newChat.access_hash;
+            TLRPC.TL_inputPeerChannel created_peer = new TLRPC.TL_inputPeerChannel();
+            created_peer.channel_id = newChat.id;
+            created_peer.access_hash = newChat.access_hash;
+            target = created_peer;
+            }
 
             // 3. forward in chunks of up to 100, never splitting an album
             int total = items.size();
             this.total = total;
             int index = 0;
+            saveRemaining(items, 0);
             while (index < total && !cancelled.get()) {
                 int end = Math.min(index + FORWARD_CHUNK, total);
                 while (end < total && end - 1 > index && items.get(end - 1).groupedId != 0 && items.get(end - 1).groupedId == items.get(end).groupedId) {
@@ -658,10 +713,25 @@ public final class ParadoksClone {
                     }
                 }
                 index = end;
+                saveRemaining(items, index);
                 saveRecord("running", null);
                 progress("Forward qilinmoqda: " + (forwarded + failed) + " / " + total + " (" + ((forwarded + failed) * 100 / total) + "%)", (forwarded + failed) / (float) total);
                 Thread.sleep(CHUNK_PAUSE_MS);
             }
+        }
+
+        /** Remembers what is left, so a stopped, failed or killed clone can go on. */
+        private void saveRemaining(ArrayList<ParadoksCloneFilter.Item> items, int from) {
+            String key = resumeKey(account, dialogId);
+            if (from >= items.size()) {
+                historyPrefs().edit().remove(key).apply();
+                return;
+            }
+            StringBuilder s = new StringBuilder().append(targetId != 0 ? targetId : newChatId).append('\n');
+            for (int i = from; i < items.size(); i++) {
+                s.append(items.get(i).id).append(':').append(items.get(i).groupedId).append(',');
+            }
+            historyPrefs().edit().putString(key, s.toString()).apply();
         }
 
         /** Reads the whole history page by page and returns the forwardable messages, oldest first. */

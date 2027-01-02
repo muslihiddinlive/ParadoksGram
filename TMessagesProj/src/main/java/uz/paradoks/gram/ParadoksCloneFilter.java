@@ -5,7 +5,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Toast;
 
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -30,6 +33,11 @@ final class ParadoksCloneFilter {
         /** A message is cloned when any of its tags is selected. */
         final ArrayList<String> tags = new ArrayList<>(2);
 
+        int date;
+        long size;
+        /** Telegram file id, 0 for text: equal ids are the same file. */
+        long mediaId;
+
         Item(int id, long groupedId) {
             this.id = id;
             this.groupedId = groupedId;
@@ -37,7 +45,8 @@ final class ParadoksCloneFilter {
     }
 
     interface Picked {
-        void onPicked(ArrayList<Item> items, String titleSuffix);
+        /** target: id of an existing group, 0 to create a new one. */
+        void onPicked(ArrayList<Item> items, String titleSuffix, long target);
     }
 
     private static final LinkedHashMap<String, String> LABELS = new LinkedHashMap<>();
@@ -58,6 +67,13 @@ final class ParadoksCloneFilter {
     static Item itemOf(TLRPC.Message m) {
         Item item = new Item(m.id, m.grouped_id);
         TLRPC.MessageMedia media = m.media;
+        item.date = m.date;
+        if (media != null && media.document != null) {
+            item.size = media.document.size;
+            item.mediaId = media.document.id;
+        } else if (media != null && media.photo != null) {
+            item.mediaId = media.photo.id;
+        }
         if (media == null || media instanceof TLRPC.TL_messageMediaEmpty || media instanceof TLRPC.TL_messageMediaWebPage) {
             item.tags.add("matn");
         } else if (media instanceof TLRPC.TL_messageMediaPhoto) {
@@ -158,18 +174,43 @@ final class ParadoksCloneFilter {
             });
             list.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
         }
+        final int[] days = {0, 7, 30, 365};
+        final String[] dayNames = {"hammasi", "7 kun", "30 kun", "1 yil"};
+        final long[] sizes = {0, 10, 100, 500};
+        final String[] sizeNames = {"cheksiz", "10 MB gacha", "100 MB gacha", "500 MB gacha"};
+        final int[] choice = new int[2];
+        final boolean[] unique = {false};
+        addOption(fragment, list, "Sana", dayNames, choice, 0);
+        addOption(fragment, list, "Fayl hajmi", sizeNames, choice, 1);
+        CheckBoxCell dup = new CheckBoxCell(context, 1, fragment.getResourceProvider());
+        dup.setText("Dublikat fayllarsiz", "", false, false);
+        dup.setOnClickListener(v -> {
+            unique[0] = !unique[0];
+            dup.setChecked(unique[0], true);
+        });
+        list.addView(dup, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+
         ScrollView scroll = new ScrollView(context);
         scroll.addView(list);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle("Nimalarni klonlash kerak?");
         builder.setView(scroll);
-        builder.setPositiveButton("Klonlash", (d, w) -> {
+        final Utilities.Callback<Long> finish = target -> {
             ArrayList<Item> result = new ArrayList<>();
+            HashSet<Long> seen = new HashSet<>();
+            long since = days[choice[0]] == 0 ? 0 : System.currentTimeMillis() / 1000 - days[choice[0]] * 86400L;
+            long maxSize = sizes[choice[1]] * 1024 * 1024;
             for (Item item : items) {
+                if (item.date < since || maxSize > 0 && item.size > maxSize) {
+                    continue;
+                }
                 for (String tag : item.tags) {
-                    if (selected.contains(tag)) {
-                        result.add(item);
+                    // No type ticked means every type.
+                    if (selected.isEmpty() || selected.contains(tag)) {
+                        if (!unique[0] || item.mediaId == 0 || seen.add(item.mediaId)) {
+                            result.add(item);
+                        }
                         break;
                     }
                 }
@@ -180,16 +221,54 @@ final class ParadoksCloneFilter {
             }
             StringBuilder suffix = new StringBuilder("_clon");
             // Everything selected is a full clone: the plain name stays.
-            if (result.size() < items.size()) {
+            if (!selected.isEmpty() && selected.size() < keys.size()) {
                 for (String key : keys) {
                     if (selected.contains(key)) {
                         suffix.append('/').append(key.startsWith(".") ? key.substring(1) : key);
                     }
                 }
             }
-            picked.onPicked(result, suffix.toString());
-        });
+            picked.onPicked(result, suffix.toString(), target);
+        };
+        builder.setPositiveButton("Yangi guruhga", (d, w) -> finish.run(0L));
+        builder.setNeutralButton("Mavjud guruhga", (d, w) -> chooseGroup(fragment, finish));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static void addOption(BaseFragment fragment, LinearLayout list, String title, String[] names, int[] choice, int index) {
+        CheckBoxCell cell = new CheckBoxCell(fragment.getParentActivity(), 1, fragment.getResourceProvider());
+        cell.setText(title + " (bosib o'zgartiring)", names[0], false, false);
+        cell.setOnClickListener(v -> {
+            choice[index] = (choice[index] + 1) % names.length;
+            cell.setText(title + " (bosib o'zgartiring)", names[choice[index]], false, false);
+        });
+        list.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+    }
+
+    /** Groups from the chat list that the user created or administers. */
+    private static void chooseGroup(BaseFragment fragment, Utilities.Callback<Long> finish) {
+        Context context = fragment.getParentActivity();
+        if (context == null) {
+            return;
+        }
+        MessagesController mc = MessagesController.getInstance(fragment.getCurrentAccount());
+        ArrayList<CharSequence> names = new ArrayList<>();
+        ArrayList<Long> ids = new ArrayList<>();
+        for (TLRPC.Dialog dialog : mc.getAllDialogs()) {
+            TLRPC.Chat chat = dialog.id < 0 ? mc.getChat(-dialog.id) : null;
+            if (chat != null && ChatObject.isMegagroup(chat) && (chat.creator || chat.admin_rights != null)) {
+                names.add(chat.title);
+                ids.add(chat.id);
+            }
+        }
+        if (ids.isEmpty()) {
+            Toast.makeText(context, "Mos guruh topilmadi", Toast.LENGTH_LONG).show();
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        builder.setTitle("Qaysi guruhga?");
+        builder.setItems(names.toArray(new CharSequence[0]), (d, which) -> finish.run(ids.get(which)));
         fragment.showDialog(builder.create());
     }
 
