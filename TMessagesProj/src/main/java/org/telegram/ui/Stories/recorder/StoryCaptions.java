@@ -70,7 +70,7 @@ public class StoryCaptions {
         return new Source() {
             @Override
             public String key() {
-                return path + "|" + file.length() + "|" + file.lastModified();
+                return path + "|" + file.length(); // not the time: a cached file may be touched
             }
 
             @Override
@@ -172,6 +172,21 @@ public class StoryCaptions {
     private static String cacheKey;
     private static DictationAsr.Route cacheRoute;
 
+    // what was recognized of the last videos (main thread): the player's captions are the export's too, and a video
+    // watched again has them at once
+    private static final class Saved {
+        final java.util.TreeMap<Integer, Chunk> chunks = new java.util.TreeMap<>();
+        final java.util.HashMap<Integer, Long> cuts = new java.util.HashMap<>();
+        long fileEnd = Long.MAX_VALUE;
+    }
+
+    private static final java.util.LinkedHashMap<String, Saved> saved = new java.util.LinkedHashMap<String, Saved>(8, .75f, true) {
+        @Override
+        protected boolean removeEldestEntry(java.util.Map.Entry<String, Saved> eldest) {
+            return size() > 6;
+        }
+    };
+
     private final String key;
     private final Source file;
     private int lookahead = -1;
@@ -208,6 +223,7 @@ public class StoryCaptions {
         this.rangeStart = startMs;
         this.rangeEnd = endMs;
         this.key = file.key() + "|" + startMs;
+        restore();
         if (key.equals(cacheKey)) {
             route = cacheRoute;
             return;
@@ -254,6 +270,26 @@ public class StoryCaptions {
         this.onUnavailable = onUnavailable;
     }
 
+    private void restore() {
+        final Saved s = saved.get(key);
+        if (s == null) return;
+        chunks.putAll(s.chunks);
+        cuts.putAll(s.cuts);
+        fileEnd = s.fileEnd;
+        anyRecognized = !chunks.isEmpty();
+    }
+
+    /** A chunk recognized in full (or found to be past the end): kept for the next who needs it. */
+    private void keep(int index, Chunk chunk) {
+        Saved s = saved.get(key);
+        if (s == null) saved.put(key, s = new Saved());
+        s.chunks.put(index, chunk);
+        final Long from = cuts.get(index), to = cuts.get(index + 1);
+        if (from != null) s.cuts.put(index, from);
+        if (to != null) s.cuts.put(index + 1, to);
+        s.fileEnd = Math.min(s.fileEnd, fileEnd);
+    }
+
     /** Speech in a language a speech model knows was heard in the video. */
     public boolean isAvailable() {
         return route != null;
@@ -298,7 +334,7 @@ public class StoryCaptions {
         rangeEnd = endMs;
         started = true;
         reportedDone = false;
-        if (!segments.isEmpty()) listener.onSegments(segments, false);
+        if (!chunks.isEmpty()) rebuild(); // what was recognized before: at once
         pump();
     }
 
@@ -415,6 +451,7 @@ public class StoryCaptions {
                 if (pcm == null) { // nothing there (past the end, or no audio at all)
                     chunk.done = true;
                     busy = false;
+                    if (anyRecognized) keep(index, chunk); // past the end
                     if (index == 0 && fileEnd <= 1 && !anyRecognized && listener != null) {
                         started = false;
                         listener.onFailed();
@@ -426,7 +463,7 @@ public class StoryCaptions {
                 cuts.put(index, chunkStart);
                 if (chunkEnd < fileEnd) cuts.put(index + 1, chunkEnd);
                 // the words kept: those whose middle is between the cuts (the first chunk's from the start, the last one's to the end)
-                transcribe(chunk, pcm, pcmStart, index == 0 ? Long.MIN_VALUE : chunkStart, chunkEnd >= fileEnd ? Long.MAX_VALUE : chunkEnd, g);
+                transcribe(index, chunk, pcm, pcmStart, index == 0 ? Long.MIN_VALUE : chunkStart, chunkEnd >= fileEnd ? Long.MAX_VALUE : chunkEnd, g);
             });
         }, "StoryCaptions").start();
     }
@@ -435,7 +472,7 @@ public class StoryCaptions {
      * {@code pcm} (beginning at {@code offset} ms of the video) → {@code chunk}: the words whose middle is from
      * {@code keepFrom} to {@code keepTo} (ms of the video) — the rest are the overlap's, the chunks next to it have them.
      */
-    private void transcribe(Chunk chunk, float[] pcm, long offset, long keepFrom, long keepTo, int g) {
+    private void transcribe(int index, Chunk chunk, float[] pcm, long offset, long keepFrom, long keepTo, int g) {
         final DictationAsr.Model model = route.model;
         if (listener != null && progressListener == null && !DictationAsr.isLoaded(model) && !DictationAsr.isDownloaded(model)) {
             final long[] bytes = new long[2];
@@ -491,6 +528,7 @@ public class StoryCaptions {
                 chunk.done = true;
                 cancel = null;
                 busy = false;
+                keep(index, chunk);
             }
             rebuild();
             if (done) pump();
