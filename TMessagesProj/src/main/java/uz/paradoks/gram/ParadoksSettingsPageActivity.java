@@ -164,6 +164,8 @@ public class ParadoksSettingsPageActivity extends BaseFragment {
                     android.app.PendingIntent.FLAG_CANCEL_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
             ((android.app.AlarmManager) context.getSystemService(android.content.Context.ALARM_SERVICE))
                     .set(android.app.AlarmManager.RTC, System.currentTimeMillis() + 400, pending);
+            // tell the crash reporter this exit is intended
+            context.getSharedPreferences("paradoks_restart", 0).edit().putLong("at", System.currentTimeMillis()).commit();
             System.exit(0);
         } catch (Throwable ignore) {
         }
