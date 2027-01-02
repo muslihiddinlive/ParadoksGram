@@ -2152,6 +2152,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private final static int gallery_menu_chromecast = 24;
     private final static int gallery_menu_create_sticker = 25;
     private final static int gallery_menu_live_captions = 126;
+    private final static int gallery_menu_save_subtitles = 127;
+    private File playerCaptionsFile; // qurilmada to'liq turgan video: subtitr bilan saqlash uchun
 
     // Live captions of the video being watched (VideoPlayerCaptions): their item in the player's menu, as in calls
     private org.telegram.ui.Components.VideoPlayerCaptions playerCaptions;
@@ -2213,6 +2215,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private void updatePlayerCaptionsVideo() {
         if (containerView == null) return;
         org.telegram.ui.Stories.recorder.StoryCaptions.Source source = null;
+        playerCaptionsFile = null;
         if (videoPlayer != null && !isCurrentVideo && !inPreview && sendPhotoType == 0 && !centerImageIsLivePhoto) {
             Uri uri = currentPlayingVideoFile;
             if (uri == null && currentPlayingVideoQualityFiles != null) {
@@ -2240,7 +2243,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             final String scheme = uri == null ? null : uri.getScheme();
             if ("file".equals(scheme) && uri.getPath() != null) {
                 final File file = new File(uri.getPath());
-                if (file.exists()) source = org.telegram.ui.Stories.recorder.StoryCaptions.fromFile(file);
+                if (file.exists()) {
+                    source = org.telegram.ui.Stories.recorder.StoryCaptions.fromFile(file);
+                    playerCaptionsFile = file;
+                }
             } else if ("tg".equals(scheme)) {
                 // streamed: its audio is read through the loader as the captions need it
                 source = org.telegram.ui.Stories.recorder.StoryCaptions.fromStream(uri);
@@ -2256,10 +2262,33 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         final boolean available = playerCaptions != null && playerCaptions.isAvailable();
         final boolean on = available && playerCaptions.isActive();
         menuItem.setSubItemShown(gallery_menu_live_captions, available);
+        menuItem.setSubItemShown(gallery_menu_save_subtitles, available);
         liveCaptionsDrawable.setOn(on, animated);
         liveCaptionsItem.setSubtext(getString(on ? R.string.VideoPlayerLiveCaptionsOn : R.string.VideoPlayerLiveCaptionsOff));
     }
     private final static int gallery_menu_delete2 = 26;
+
+    private void saveVideoWithSubtitles() {
+        // saqlash taqiqlangan mediada (himoyalangan chat, maxfiy) ishlamaydi
+        if (galleryButton == null || galleryButton.getVisibility() != View.VISIBLE || parentActivity == null) {
+            BulletinFactory.of(containerView, resourcesProvider).createErrorBulletin("Bu videoni saqlab bo'lmaydi").show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23 && (Build.VERSION.SDK_INT <= 28 || BuildVars.NO_SCOPED_STORAGE) && parentActivity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            parentActivity.requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 4);
+            return;
+        }
+        File file = playerCaptionsFile;
+        if (file == null && currentMessageObject != null) { // oqim bilan ko'rilayotgan, lekin to'liq yuklab bo'lingan
+            file = FileLoader.getInstance(currentAccount).getPathToMessage(currentMessageObject.messageOwner);
+        }
+        if (file == null || !file.exists()) {
+            showDownloadAlert();
+            return;
+        }
+        uz.paradoks.gram.ParadoksSubtitleExport.start(containerView, currentAccount, file);
+    }
+
 
     private final static int ads_sponsor_info = 101;
     private final static int ads_about = 102;
@@ -5821,6 +5850,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         menuItem.hideSubItem(gallery_menu_hide_translation);
                     }, 32);
                     updateCaptionTranslated();
+                } else if (id == gallery_menu_save_subtitles) {
+                    saveVideoWithSubtitles();
                 } else if (id == gallery_menu_live_captions) {
                     if (playerCaptions != null) {
                         playerCaptions.toggle();
@@ -6028,6 +6059,8 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             }
         });
         menuItem.hideSubItem(gallery_menu_live_captions);
+        menuItem.addSubItem(gallery_menu_save_subtitles, R.drawable.msg_gallery, "Subtitr bilan saqlash").setColors(0xfffafafa, 0xfffafafa);
+        menuItem.hideSubItem(gallery_menu_save_subtitles);
         allMediaItem = menuItem.addSubItem(gallery_menu_showall, R.drawable.msg_media, getString(R.string.ShowAllMedia));
         allMediaItem.setColors(0xfffafafa, 0xfffafafa);
         menuItem.addSubItem(gallery_menu_savegif, R.drawable.msg_gif, getString(R.string.SaveToGIFs)).setColors(0xfffafafa, 0xfffafafa);
@@ -18205,6 +18238,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     public void closePhoto(boolean animated, boolean fromEditMode) {
+        uz.paradoks.gram.ParadoksSubtitleExport.cancel();
         if (stickerMakerView != null) {
             stickerMakerView.isThanosInProgress = false;
             if (cutOutBtn.isCancelState()) {
