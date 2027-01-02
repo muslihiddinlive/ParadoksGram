@@ -1,6 +1,8 @@
 package uz.paradoks.gram;
 
 import android.content.Context;
+import android.util.TypedValue;
+import android.widget.TextView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Toast;
@@ -16,6 +18,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.ui.Components.SlideChooseView;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -158,6 +161,20 @@ final class ParadoksCloneFilter {
         final HashSet<String> selected = new HashSet<>();
         LinearLayout list = new LinearLayout(context);
         list.setOrientation(LinearLayout.VERTICAL);
+        // Filters go first, so they are visible without scrolling past every file type.
+        final int[] days = {0, 7, 30, 365};
+        final long[] sizes = {0, 10, 100, 500};
+        final int[] choice = new int[2];
+        final boolean[] unique = {false};
+        addSlider(fragment, list, "Sana", choice, 0, "Hammasi", "7 kun", "30 kun", "1 yil");
+        addSlider(fragment, list, "Fayl hajmi", choice, 1, "Cheksiz", "10 MB", "100 MB", "500 MB");
+        CheckBoxCell dup = new CheckBoxCell(context, 1, fragment.getResourceProvider());
+        dup.setText("Dublikat fayllarsiz", "", false, false);
+        dup.setOnClickListener(v -> {
+            unique[0] = !unique[0];
+            dup.setChecked(unique[0], true);
+        });
+        list.addView(dup, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
         for (String key : keys) {
             CheckBoxCell cell = new CheckBoxCell(context, 1, fragment.getResourceProvider());
             String label = key.startsWith(".") ? key + " fayllar" : LABELS.get(key);
@@ -174,22 +191,6 @@ final class ParadoksCloneFilter {
             });
             list.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
         }
-        final int[] days = {0, 7, 30, 365};
-        final String[] dayNames = {"hammasi", "7 kun", "30 kun", "1 yil"};
-        final long[] sizes = {0, 10, 100, 500};
-        final String[] sizeNames = {"cheksiz", "10 MB gacha", "100 MB gacha", "500 MB gacha"};
-        final int[] choice = new int[2];
-        final boolean[] unique = {false};
-        addOption(fragment, list, "Sana", dayNames, choice, 0);
-        addOption(fragment, list, "Fayl hajmi", sizeNames, choice, 1);
-        CheckBoxCell dup = new CheckBoxCell(context, 1, fragment.getResourceProvider());
-        dup.setText("Dublikat fayllarsiz", "", false, false);
-        dup.setOnClickListener(v -> {
-            unique[0] = !unique[0];
-            dup.setChecked(unique[0], true);
-        });
-        list.addView(dup, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
-
         ScrollView scroll = new ScrollView(context);
         scroll.addView(list);
 
@@ -236,14 +237,18 @@ final class ParadoksCloneFilter {
         fragment.showDialog(builder.create());
     }
 
-    private static void addOption(BaseFragment fragment, LinearLayout list, String title, String[] names, int[] choice, int index) {
-        CheckBoxCell cell = new CheckBoxCell(fragment.getParentActivity(), 1, fragment.getResourceProvider());
-        cell.setText(title + " (bosib o'zgartiring)", names[0], false, false);
-        cell.setOnClickListener(v -> {
-            choice[index] = (choice[index] + 1) % names.length;
-            cell.setText(title + " (bosib o'zgartiring)", names[choice[index]], false, false);
-        });
-        list.addView(cell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 48));
+    /** A titled stepped slider; the chosen step is written to choice[index]. */
+    private static void addSlider(BaseFragment fragment, LinearLayout list, String title, int[] choice, int index, String... names) {
+        Context context = fragment.getParentActivity();
+        TextView label = new TextView(context);
+        label.setText(title);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        label.setTextColor(Theme.getColor(Theme.key_dialogTextBlack, fragment.getResourceProvider()));
+        list.addView(label, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 22, 8, 22, 0));
+        SlideChooseView slider = new SlideChooseView(context, fragment.getResourceProvider());
+        slider.setOptions(0, names);
+        slider.setCallback(selected -> choice[index] = selected);
+        list.addView(slider, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
     }
 
     /** Groups from the chat list that the user created or administers. */
