@@ -168,7 +168,7 @@ public class ColorPickerBottomSheet extends BottomSheet {
 
     @Override
     public void show() {
-        if (!pipetteDelegate.isPipetteAvailable()) {
+        if (pipetteDelegate == null || !pipetteDelegate.isPipetteAvailable()) {
             pipetteView.setVisibility(View.GONE);
         }
         super.show();
