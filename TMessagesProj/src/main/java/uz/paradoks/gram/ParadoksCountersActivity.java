@@ -66,6 +66,7 @@ public class ParadoksCountersActivity extends BaseFragment implements Notificati
     private static final int S_UNREAD_CHATS = 5;
     private static final int S_UNREAD_MSG = 6;
     private static final int S_MUTED = 7;
+    private static final int S_TOOLS = 8;
 
     private static final int T_SECTION = 0;
     private static final int T_ROW = 1;
@@ -254,6 +255,8 @@ public class ParadoksCountersActivity extends BaseFragment implements Notificati
     }
 
     private void buildOverview() {
+        items.add(section("Vositalar"));
+        items.add(row("Boshqarish va tozalash", "", S_TOOLS, R.drawable.msg_stats));
         items.add(section("Chatlar"));
         items.add(row("Shaxsiy chatlar", String.valueOf(people.size()), S_PEOPLE, R.drawable.msg_folders_private));
         items.add(row("Botlar", String.valueOf(bots.size()), S_BOTS, R.drawable.msg_folders_bots));
@@ -334,6 +337,10 @@ public class ParadoksCountersActivity extends BaseFragment implements Notificati
 
     private void onItemClick(Item item) {
         if (item.type == T_SECTION) return;
+        if (item.dialog == null && item.type == T_ROW && item.section == S_TOOLS) {
+            presentFragment(new ParadoksCountersTools());
+            return;
+        }
         if (item.dialog == null) {
             // overview row — drill down
             if (item.section == S_UNREAD_MSG) {
