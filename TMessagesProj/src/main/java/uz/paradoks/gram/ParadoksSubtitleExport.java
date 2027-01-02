@@ -48,15 +48,24 @@ public class ParadoksSubtitleExport implements NotificationCenter.NotificationCe
     private int width, height; // ekranda ko'rinadigan o'lcham (aylantirish hisobga olingan)
     private long durationMs;
     private boolean converting;
+    private Runnable onFinished;
 
-    public static void start(FrameLayout container, int account, File input) {
-        if (active != null) return;
+    /** {@code onFinished}: saved, failed or cancelled by the user (not when the viewer is closed). */
+    public static boolean start(FrameLayout container, int account, File input, Runnable onFinished) {
+        if (active != null) return false;
         active = new ParadoksSubtitleExport(container, account, input);
+        active.onFinished = onFinished;
         active.prepare(container);
+        return true;
+    }
+
+    public static boolean isRunning() {
+        return active != null;
     }
 
     public static void cancel() {
         if (active != null) {
+            active.onFinished = null;
             active.stop(true);
         }
     }
@@ -176,7 +185,8 @@ public class ParadoksSubtitleExport implements NotificationCenter.NotificationCe
         final int maxWidth = screenSide() - dp(32);
         final float scale = width / (float) screenSide();
         final boolean highlight = ParadoksSubtitles.highlight(), top = ParadoksSubtitles.onTop();
-        for (StoryCaptions.Segment s : segments) {
+        for (int i = 0; i < segments.size(); i++) {
+            final StoryCaptions.Segment s = segments.get(i);
             final String text = s.text == null ? "" : s.text.toString();
             if (text.trim().isEmpty() || s.end <= s.start) continue;
             measurer.setText(text);
@@ -187,8 +197,8 @@ public class ParadoksSubtitleExport implements NotificationCenter.NotificationCe
             final VideoEditedInfo.MediaEntity e = new VideoEditedInfo.MediaEntity();
             e.type = VideoEditedInfo.MediaEntity.TYPE_CAPTION;
             e.subType = ParadoksSubtitles.ENTITY_SUBTYPE;
-            e.captionStart = s.start;
-            e.captionEnd = s.end;
+            e.captionStart = ParadoksSubtitles.showFrom(segments, i);
+            e.captionEnd = ParadoksSubtitles.showUntil(segments, i);
             e.captionWords = highlight && s.words != null ? s.words.clone() : null;
             e.text = text;
             e.color = ParadoksSubtitles.textColor();
@@ -243,10 +253,11 @@ public class ParadoksSubtitleExport implements NotificationCenter.NotificationCe
                 final DownloadButton.PreparingVideoToast done = toast;
                 toast = null;
                 output = null;
-                if (active == this) active = null;
+                finished();
                 MediaController.saveFile(ready.getAbsolutePath(), context, 1, null, null, uri -> {
                     if (done != null) done.setDone(R.raw.ic_save_to_gallery, "Video subtitr bilan saqlandi", 3500);
                     ready.delete();
+                    removeLater(done);
                 }, false);
             }
         }
@@ -262,6 +273,7 @@ public class ParadoksSubtitleExport implements NotificationCenter.NotificationCe
         if (active != this) return;
         if (toast != null) {
             toast.setDone(R.raw.error, text, 3500);
+            removeLater(toast);
             toast = null; // o'zi yopiladi
         }
         stop(false);
@@ -286,6 +298,18 @@ public class ParadoksSubtitleExport implements NotificationCenter.NotificationCe
             AndroidUtilities.removeFromParent(toast);
             toast = null;
         }
-        if (active == this) active = null;
+        finished();
+    }
+
+    private static void removeLater(View view) {
+        if (view != null) AndroidUtilities.runOnUIThread(() -> AndroidUtilities.removeFromParent(view), 4500);
+    }
+
+    private void finished() {
+        if (active != this) return;
+        active = null;
+        final Runnable done = onFinished;
+        onFinished = null;
+        if (done != null) done.run();
     }
 }

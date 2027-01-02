@@ -34,9 +34,10 @@ import java.util.List;
 public class ParadoksSubtitleSettingsActivity extends BaseFragment {
 
     private static final int TEXT_COLOR = 0, BG_COLOR = 1, BG_ALPHA = 2, SIZE = 3, FONT = 4,
-            HIGHLIGHT = 5, HIGHLIGHT_COLOR = 6, SHADOW = 7, POSITION = 8, RESET = 9, INFO = 10, COUNT = 11;
+            HIGHLIGHT = 5, HIGHLIGHT_COLOR = 6, SHADOW = 7, POSITION = 8, LEAD = 9, RESET = 10, INFO = 11, COUNT = 12;
 
     private static final int[] ALPHAS = {0, 25, 50, 75, 100};
+    private static final int[] LEADS = {0, 300, 700, 1000, 1500};
     private static final int[] SIZES = {12, 14, 16, 19, 22, 26};
     private static final String SAMPLE = "Subtitr namunasi shunday ko'rinadi";
 
@@ -137,6 +138,12 @@ public class ParadoksSubtitleSettingsActivity extends BaseFragment {
                 ParadoksSubtitles.setOnTop(!ParadoksSubtitles.onTop());
                 update();
                 break;
+            case LEAD: {
+                final CharSequence[] names = new CharSequence[LEADS.length];
+                for (int i = 0; i < LEADS.length; i++) names[i] = leadName(LEADS[i]);
+                choose("Oldindan chiqishi", names, i -> ParadoksSubtitles.setLeadMs(LEADS[i]));
+                break;
+            }
             case RESET:
                 ParadoksSubtitles.reset();
                 update();
@@ -166,6 +173,10 @@ public class ParadoksSubtitleSettingsActivity extends BaseFragment {
 
     private static String alphaName(int alpha) {
         return alpha == 0 ? "Fonsiz" : alpha + "%";
+    }
+
+    private static String leadName(int ms) {
+        return ms == 0 ? "Aytilganda" : ms / 1000f + " soniya oldin";
     }
 
     private static String hex(int color) {
@@ -247,6 +258,9 @@ public class ParadoksSubtitleSettingsActivity extends BaseFragment {
                     break;
                 case POSITION:
                     cell.setTextAndValue("Joylashuvi", ParadoksSubtitles.onTop() ? "Yuqorida" : "Pastda", true);
+                    break;
+                case LEAD:
+                    cell.setTextAndValue("Oldindan chiqishi", leadName(ParadoksSubtitles.leadMs()), true);
                     break;
                 default:
                     cell.setText("Standart holatga qaytarish", false);

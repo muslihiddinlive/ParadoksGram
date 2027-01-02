@@ -54,6 +54,7 @@ public class VideoPlayerCaptions {
     }
 
     private static final String PREF = "asr_video_captions";
+    private static final String PREPARING = "Subtitr tayyorlanmoqda…";
 
     /** The user wants captions on videos (one setting for all of them). */
     public static boolean isWanted() {
@@ -146,7 +147,8 @@ public class VideoPlayerCaptions {
         ParadoksSubtitles.apply(textView); // sozlamalar o'zgargan bo'lishi mumkin
         final StoryCaptions engine = captions;
         engine.setPosition(host::getVideoPosition);
-        engine.setLookahead(LOOKAHEAD_CHUNKS);
+        // a video that is on the device: all of it, ahead (the export uses it too); a streamed one: only what is watched
+        engine.setLookahead(video != null && video.startsWith("tg|") ? LOOKAHEAD_CHUNKS : -1);
         final TextPaint linePaint = new TextPaint(textView.getPaint());
         final float lineWidth = (host.getContainer().getWidth() > 0 ? host.getContainer().getWidth() : AndroidUtilities.displaySize.x) - dp(32) - textView.getPaddingLeft() - textView.getPaddingRight();
         engine.setLine(text -> linePaint.measureText(text, 0, text.length()), lineWidth * .96f);
@@ -175,6 +177,16 @@ public class VideoPlayerCaptions {
         });
         textView.removeCallbacks(tick);
         textView.postOnAnimation(tick);
+    }
+
+    /** Quiet while the video is exported: one recognition at a time, and it uses what was made here. */
+    public void suspend() {
+        stop();
+    }
+
+    public void resume() {
+        if (isWanted() && captions != null && captions.isModelReady()) start();
+        host.onCaptionsStateChanged();
     }
 
     private void stop() {
@@ -244,19 +256,26 @@ public class VideoPlayerCaptions {
     /** The caption of the video's moment (asking for it to be made, if it isn't yet), in its place. */
     private void update() {
         final long ms = host.getVideoPosition();
-        if (captions != null) captions.isPendingAt(ms); // made where the video is first
+        final boolean pending = captions != null && captions.isPendingAt(ms); // made where the video is first
         StoryCaptions.Segment now = null;
         if (segments != null) {
             for (int i = 0; i < segments.size(); ++i) {
                 final StoryCaptions.Segment s = segments.get(i);
-                if (ms >= s.start && ms < s.end) {
+                if (ms >= ParadoksSubtitles.showFrom(segments, i) && ms < ParadoksSubtitles.showUntil(segments, i)) {
                     now = s;
                     break;
                 }
             }
         }
-        final boolean show = now != null && !TextUtils.isEmpty(now.text);
-        if (show) {
+        final boolean ready = now != null && !TextUtils.isEmpty(now.text);
+        // nothing made up to here yet: say so, rather than show nothing
+        final boolean waiting = !ready && pending && (segments == null || segments.isEmpty() || segments.get(segments.size() - 1).end <= ms);
+        final boolean show = ready || waiting;
+        if (waiting) {
+            current = null;
+            textView.setSpokenWords(null);
+            if (!TextUtils.equals(PREPARING, textView.getText())) textView.setText(PREPARING);
+        } else if (ready) {
             if (now != current || !TextUtils.equals(now.text, textView.getText())) {
                 current = now;
                 textView.setText(now.text);
