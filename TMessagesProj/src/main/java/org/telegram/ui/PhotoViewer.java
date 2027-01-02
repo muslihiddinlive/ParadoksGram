@@ -2249,7 +2249,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 }
             } else if ("tg".equals(scheme)) {
                 // streamed: its audio is read through the loader as the captions need it
-                source = org.telegram.ui.Stories.recorder.StoryCaptions.fromStream(uri);
+                // all of it downloaded already: read as a file, so it is recognized whole and ahead
+                final File full = currentPlayingVideoQualityFiles == null && currentMessageObject != null
+                    ? FileLoader.getInstance(currentAccount).getPathToMessage(currentMessageObject.messageOwner) : null;
+                if (full != null && full.exists()) {
+                    source = org.telegram.ui.Stories.recorder.StoryCaptions.fromFile(full);
+                    playerCaptionsFile = full;
+                } else {
+                    source = org.telegram.ui.Stories.recorder.StoryCaptions.fromStream(uri);
+                }
             }
             FileLog.d("Dictation: captions: player video " + (source != null ? "heard from " + scheme : "can't be heard (" + (uri == null ? "no single file" : scheme) + ")"));
         }
@@ -2286,7 +2294,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             showDownloadAlert();
             return;
         }
-        uz.paradoks.gram.ParadoksSubtitleExport.start(containerView, currentAccount, file);
+        if (uz.paradoks.gram.ParadoksSubtitleExport.isRunning()) return;
+        // the video and its live captions wait: one decoder and one recognition at a time
+        if (videoPlayer != null) videoPlayer.pause();
+        if (playerCaptions != null) playerCaptions.suspend();
+        uz.paradoks.gram.ParadoksSubtitleExport.start(containerView, currentAccount, file, () -> {
+            if (playerCaptions != null) playerCaptions.resume();
+        });
     }
 
 
