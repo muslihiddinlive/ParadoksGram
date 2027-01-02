@@ -8,6 +8,7 @@ import android.widget.Toast;
 import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.Utilities;
 import org.telegram.messenger.R;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -195,7 +196,7 @@ final class ParadoksCloneFilter {
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle("Nimalarni klonlash kerak?");
         builder.setView(scroll);
-        final java.util.function.Consumer<Long> finish = target -> {
+        final Utilities.Callback<Long> finish = target -> {
             ArrayList<Item> result = new ArrayList<>();
             HashSet<Long> seen = new HashSet<>();
             long since = days[choice[0]] == 0 ? 0 : System.currentTimeMillis() / 1000 - days[choice[0]] * 86400L;
@@ -229,7 +230,7 @@ final class ParadoksCloneFilter {
             }
             picked.onPicked(result, suffix.toString(), target);
         };
-        builder.setPositiveButton("Yangi guruhga", (d, w) -> finish.accept(0L));
+        builder.setPositiveButton("Yangi guruhga", (d, w) -> finish.run(0L));
         builder.setNeutralButton("Mavjud guruhga", (d, w) -> chooseGroup(fragment, finish));
         builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
         fragment.showDialog(builder.create());
@@ -246,7 +247,7 @@ final class ParadoksCloneFilter {
     }
 
     /** Groups from the chat list that the user created or administers. */
-    private static void chooseGroup(BaseFragment fragment, java.util.function.Consumer<Long> finish) {
+    private static void chooseGroup(BaseFragment fragment, Utilities.Callback<Long> finish) {
         Context context = fragment.getParentActivity();
         if (context == null) {
             return;
@@ -267,7 +268,7 @@ final class ParadoksCloneFilter {
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         builder.setTitle("Qaysi guruhga?");
-        builder.setItems(names.toArray(new CharSequence[0]), (d, which) -> finish.accept(ids.get(which)));
+        builder.setItems(names.toArray(new CharSequence[0]), (d, which) -> finish.run(ids.get(which)));
         fragment.showDialog(builder.create());
     }
 
