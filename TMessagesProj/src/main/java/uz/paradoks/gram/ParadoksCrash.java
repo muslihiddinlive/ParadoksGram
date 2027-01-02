@@ -146,6 +146,11 @@ public final class ParadoksCrash {
                 return null;
             }
             prefs.edit().putLong("last_ts", info.getTimestamp()).apply();
+            // our own restart (glass switch) is reported by Android as a crash on some phones
+            long planned = context.getSharedPreferences("paradoks_restart", 0).getLong("at", 0);
+            if (Math.abs(info.getTimestamp() - planned) < 15000) {
+                return null;
+            }
             int reason = info.getReason();
             if (reason != android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
                     && reason != android.app.ApplicationExitInfo.REASON_CRASH
