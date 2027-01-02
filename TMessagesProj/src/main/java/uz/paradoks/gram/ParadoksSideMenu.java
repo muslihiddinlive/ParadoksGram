@@ -201,13 +201,15 @@ public class ParadoksSideMenu {
     private View buildHeader(final Context context, final int account, final LinearLayout accountsBox) {
         FrameLayout header = new FrameLayout(context);
         if (ParadoksGlassSections.active(ParadoksGlassSections.SIDE_MENU)) {
-            // blue glass with a bright rim, so the header stands apart from the panel below
+            // calm liquid glass: a clear card with a thin bright rim, no saturated colour.
+            // The header text is white, so a light theme gets a muted slate glass instead.
             android.graphics.drawable.GradientDrawable top = new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[]{0xE03B8CE8, 0xC46C5CF0});
-            float r = dp(22);
-            top.setCornerRadii(new float[]{0, 0, 0, 0, r, r, r, r});
-            top.setStroke(Math.max(1, dp(1)), 0x80FFFFFF);
-            header.setBackground(top);
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    Theme.isCurrentThemeDark() ? new int[]{0x2EFFFFFF, 0x0AFFFFFF} : new int[]{0xD94A5568, 0xCC3A4252});
+            top.setCornerRadius(dp(24));
+            top.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
+            header.setBackground(new android.graphics.drawable.InsetDrawable(top, dp(8)));
+            header.setPadding(0, 0, 0, 0);
         } else {
             header.setBackgroundColor(Theme.getColor(Theme.key_avatar_backgroundActionBarBlue));
         }
