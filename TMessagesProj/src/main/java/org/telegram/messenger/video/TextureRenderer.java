@@ -1438,6 +1438,9 @@ public class TextureRenderer {
         if (entity.type == VideoEditedInfo.MediaEntity.TYPE_CAPTION) {
             editText.setMaxLines(3); // as in the editor (CaptionsView)
             org.telegram.ui.Components.Paint.Views.CaptionsView.applyShadow(editText, entity.subType);
+            if (entity.subType == uz.paradoks.gram.ParadoksSubtitles.ENTITY_SUBTYPE) {
+                uz.paradoks.gram.ParadoksSubtitles.apply(editText); // foydalanuvchining subtitr uslubi
+            }
         }
         editText.measure(View.MeasureSpec.makeMeasureSpec(entity.viewWidth, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(entity.viewHeight, View.MeasureSpec.EXACTLY));
         editText.layout(0, 0, entity.viewWidth, entity.viewHeight);

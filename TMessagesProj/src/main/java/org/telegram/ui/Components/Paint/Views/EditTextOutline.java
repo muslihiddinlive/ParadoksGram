@@ -304,6 +304,12 @@ public class EditTextOutline extends EditTextBoldCursor {
     private long spokenTime;
     private int spokenDrawn = Integer.MIN_VALUE;
     private Paint spokenPaint;
+    private int spokenColor; // 0: the text's colour
+
+    public void setSpokenColor(int color) {
+        spokenColor = color;
+        invalidate();
+    }
     private final Path spokenPath = new Path();
     private final RectF spokenRect = new RectF(), spokenFrom = new RectF();
 
@@ -377,7 +383,7 @@ public class EditTextOutline extends EditTextBoldCursor {
             alpha = v;
         }
         if (spokenPaint == null) spokenPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        spokenPaint.setColor(Theme.multAlpha(getCurrentTextColor(), .3f * alpha));
+        spokenPaint.setColor(spokenColor == 0 ? Theme.multAlpha(getCurrentTextColor(), .3f * alpha) : Theme.multAlpha(spokenColor, .75f * alpha));
         final float r = getTextSize() * .25f;
         canvas.save();
         canvas.translate(getPaddingLeft(), getPaddingTop());

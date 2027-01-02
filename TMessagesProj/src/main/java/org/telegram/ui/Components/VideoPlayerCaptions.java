@@ -7,7 +7,6 @@ import android.os.Build;
 import android.text.Layout;
 import android.text.TextPaint;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -20,6 +19,8 @@ import org.telegram.ui.Components.Paint.Views.EditTextOutline;
 import org.telegram.ui.Dictation.DictationAsr;
 import org.telegram.ui.Stories.recorder.CaptionsDownloadToast;
 import org.telegram.ui.Stories.recorder.StoryCaptions;
+
+import uz.paradoks.gram.ParadoksSubtitles;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -53,7 +54,6 @@ public class VideoPlayerCaptions {
     }
 
     private static final String PREF = "asr_video_captions";
-    private static final float TEXT_DP = 16;
 
     /** The user wants captions on videos (one setting for all of them). */
     public static boolean isWanted() {
@@ -143,6 +143,7 @@ public class VideoPlayerCaptions {
         if (active || captions == null || !captions.isAvailable()) return;
         active = true;
         createView();
+        ParadoksSubtitles.apply(textView); // sozlamalar o'zgargan bo'lishi mumkin
         final StoryCaptions engine = captions;
         engine.setPosition(host::getVideoPosition);
         engine.setLookahead(LOOKAHEAD_CHUNKS);
@@ -227,17 +228,14 @@ public class VideoPlayerCaptions {
         textView.setFocusable(false);
         textView.setClickable(false);
         textView.setBackgroundColor(Color.TRANSPARENT);
-        textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, TEXT_DP);
-        textView.setTypeface(AndroidUtilities.bold());
         textView.setGravity(Gravity.CENTER);
         textView.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
         textView.setHorizontallyScrolling(false);
         textView.setMaxLines(3);
         if (Build.VERSION.SDK_INT >= 23) textView.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
         textView.setPadding(dp(7), dp(7), dp(7), dp(7));
-        textView.setFrameColor(0x7f000000); // white text on a dark frame, as dark as the player's controls
-        textView.setTextColor(Color.WHITE);
         textView.setTallFrame(true);
+        ParadoksSubtitles.apply(textView);
         textView.setAlpha(0f);
         textView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         host.getContainer().addView(textView, host.getCaptionsViewIndex(), LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL, 16, 0, 16, 0));
@@ -263,7 +261,7 @@ public class VideoPlayerCaptions {
                 current = now;
                 textView.setText(now.text);
             }
-            textView.setSpokenWords(now.words);
+            textView.setSpokenWords(ParadoksSubtitles.highlight() ? now.words : null);
             textView.setSpokenTime(ms);
         }
         if (show != shown) {
@@ -271,7 +269,7 @@ public class VideoPlayerCaptions {
             textView.animate().cancel();
             textView.animate().alpha(show ? 1f : 0f).setDuration(show ? 120 : 180).start();
         }
-        final float y = host.getCaptionsBottom() - dp(8) - textView.getHeight();
+        final float y = ParadoksSubtitles.onTop() ? dp(96) : host.getCaptionsBottom() - dp(8) - textView.getHeight();
         if (textView.getTranslationY() != y) textView.setTranslationY(y);
     }
 }

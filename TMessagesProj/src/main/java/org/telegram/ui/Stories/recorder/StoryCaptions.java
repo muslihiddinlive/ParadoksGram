@@ -242,8 +242,16 @@ public class StoryCaptions {
                 if (destroyed) return;
                 route = finalRoute;
                 if (finalRoute != null && this.onAvailable != null) this.onAvailable.run();
+                if (finalRoute == null && onUnavailable != null) onUnavailable.run();
             });
         }, "StoryCaptions").start();
+    }
+
+    private Runnable onUnavailable;
+
+    /** Main thread: no speech in a language with a model was heard. Set right after the constructor. */
+    public void setOnUnavailable(Runnable onUnavailable) {
+        this.onUnavailable = onUnavailable;
     }
 
     /** Speech in a language a speech model knows was heard in the video. */
